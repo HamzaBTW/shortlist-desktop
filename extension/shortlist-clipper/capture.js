@@ -3,28 +3,30 @@
 //
 // It is injected only when the person clicks the toolbar button (the activeTab permission) and does
 // nothing on its own: no network, no storage, no other page, no background work. If it cannot find
-// the job text it stops and says so; it never falls back to the whole page, which on a search results
-// page would be dozens of jobs.
+// the whole job text it stops and says so; it never copies a short preview or the whole page, which
+// on a search results page would be dozens of jobs.
 //
-// Indeed's page markup changes. The selectors below are best effort, tried in order. Selecting the
-// job description with the mouse before clicking always works as a fallback.
+// Indeed's page markup changes. The selectors below are best effort. Selecting the job description
+// with the mouse before clicking always works, and report() lists what the page really contains so the
+// selectors can be corrected.
 (function (root) {
   'use strict'
 
   var MARKER = 'SHORTLIST-CLIP/1'
   var MAX_DESCRIPTION = 50000
   var FIELD_MAX = 160
-  var MIN_DESCRIPTION = 80
+  // A real posting is far longer; shorter text is a preview or a fragment.
+  var MIN_DESCRIPTION = 200
   // Control characters (except newline and tab) and the bidirectional overrides.
   var HIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‪-‮⁦-⁩]/g
   // indeed.com and its subdomains (ae.indeed.com) and country domains (indeed.co.uk, indeed.fr).
   var INDEED_HOST = /^(?:[a-z0-9-]+\.)*indeed\.(?:com|co\.[a-z]{2}|[a-z]{2})$/i
 
   var SELECTORS = {
-    title: ['[data-testid="jobsearch-JobInfoHeader-title"]', 'h1.jobsearch-JobInfoHeader-title', 'h1'],
-    company: ['[data-testid="inlineHeader-companyName"]', '[data-company-name="true"]'],
-    location: ['[data-testid="inlineHeader-companyLocation"]', '[data-testid="job-location"]'],
-    description: ['#jobDescriptionText', '.jobsearch-JobComponent-description']
+    title: ['[data-testid="jobsearch-JobInfoHeader-title"]', 'h1.jobsearch-JobInfoHeader-title', '[data-testid*="JobInfoHeader-title"]', 'h1'],
+    company: ['[data-testid="inlineHeader-companyName"]', '[data-testid*="companyName"]', '[data-company-name="true"]', 'a[href*="/cmp/"]'],
+    location: ['[data-testid="inlineHeader-companyLocation"]', '[data-testid="job-location"]', '[data-testid*="companyLocation"]'],
+    description: ['#jobDescriptionText', '[id*="jobDescription"]', '[data-testid*="jobDescription"]', '.jobsearch-JobComponent-description', '[class*="JobComponent-description"]']
   }
 
   function clean(value, max) {
@@ -40,6 +42,11 @@
       .trim()
       .slice(0, MAX_DESCRIPTION)
       .trim()
+  }
+
+  /** Text that stops mid-sentence with an ellipsis and is short: a card snippet, not the posting. */
+  function looksCut(text) {
+    return /(?:\.\.\.|…)\s*$/.test(text) && text.length < 1000
   }
 
   function isIndeedHost(hostname) {
@@ -70,15 +77,99 @@
     return { title: parts.slice(0, -1).join(' - '), location: parts[parts.length - 1] }
   }
 
+  function all(doc, selector) {
+    var found = []
+    try {
+      if (typeof doc.querySelectorAll === 'function') found = Array.prototype.slice.call(doc.querySelectorAll(selector))
+      else if (typeof doc.querySelector === 'function') {
+        var one = doc.querySelector(selector)
+        if (one) found = [one]
+      }
+    } catch (e) {
+      found = []
+    }
+    return found
+  }
+
+  function textOf(el) {
+    return String((el && (el.innerText || el.textContent)) || '').trim()
+  }
+
+  /** The first non-empty text among the elements the selectors match, in selector order. */
   function firstText(doc, selectors) {
     for (var i = 0; i < selectors.length; i++) {
-      var el = doc.querySelector(selectors[i])
-      if (el) {
-        var value = String(el.innerText || el.textContent || '').trim()
+      var els = all(doc, selectors[i])
+      for (var j = 0; j < els.length; j++) {
+        var value = textOf(els[j])
         if (value) return value
       }
     }
     return ''
+  }
+
+  /** The longest text among everything the selectors match: a short preview never beats the full text. */
+  function longestText(doc, selectors) {
+    var best = ''
+    for (var i = 0; i < selectors.length; i++) {
+      var els = all(doc, selectors[i])
+      for (var j = 0; j < els.length; j++) {
+        var value = textOf(els[j])
+        if (value.length > best.length) best = value
+      }
+    }
+    return best
+  }
+
+  function htmlToText(html) {
+    return String(html == null ? '' : html)
+      .replace(/<\s*br\s*\/?>/gi, '\n')
+      .replace(/<\/\s*(?:p|div|li|ul|ol|h[1-6]|tr)\s*>/gi, '\n')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+  }
+
+  function findPosting(node) {
+    if (!node || typeof node !== 'object') return null
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length; i++) {
+        var hit = findPosting(node[i])
+        if (hit) return hit
+      }
+      return null
+    }
+    var type = node['@type']
+    if (type === 'JobPosting' || (Array.isArray(type) && type.indexOf('JobPosting') >= 0)) return node
+    return findPosting(node['@graph'])
+  }
+
+  /** The page's structured JobPosting data, if it has any: { title, company, location, description }. */
+  function structured(doc) {
+    var scripts = all(doc, 'script[type="application/ld+json"]')
+    for (var i = 0; i < scripts.length; i++) {
+      var data
+      try {
+        data = JSON.parse(String(scripts[i].textContent || ''))
+      } catch (e) {
+        continue
+      }
+      var p = findPosting(data)
+      if (!p) continue
+      var org = p.hiringOrganization
+      var place = Array.isArray(p.jobLocation) ? p.jobLocation[0] : p.jobLocation
+      var addr = (place && place.address) || {}
+      return {
+        title: clean(p.title, FIELD_MAX),
+        company: clean(org && typeof org === 'object' ? org.name : org, FIELD_MAX),
+        location: clean(typeof addr === 'object' ? addr.addressLocality || addr.addressRegion || '' : addr, FIELD_MAX),
+        description: cleanDescription(htmlToText(p.description))
+      }
+    }
+    return null
   }
 
   function buildClip(parts) {
@@ -90,25 +181,80 @@
   }
 
   /**
-   * doc: the page's document (only querySelector and title are used); loc: its location;
+   * doc: the page's document (querySelector, querySelectorAll and title are used); loc: its location;
    * selection: the text the person has selected, if any.
-   * Returns { ok: true, clip, summary } or { ok: false, reason }.
+   * Returns { ok: true, clip, summary } or { ok: false, reason }. summary.from says where each part
+   * came from, so the popup can show what was found.
    */
   function readPage(doc, loc, selection) {
     if (!isIndeedHost(loc && loc.hostname)) return { ok: false, reason: 'notIndeed' }
-    var fromTitle = parseDocumentTitle(doc.title)
-    var title = clean(firstText(doc, SELECTORS.title).replace(/\s*-\s*job post$/i, ''), FIELD_MAX) || fromTitle.title
+    var data = structured(doc)
+    var fromTab = parseDocumentTitle(doc.title)
+    var from = {}
+
+    var title = clean(firstText(doc, SELECTORS.title).replace(/\s*-\s*job post$/i, ''), FIELD_MAX)
+    from.title = title ? 'page' : ''
+    if (!title && data && data.title) { title = data.title; from.title = 'data' }
+    if (!title && fromTab.title) { title = fromTab.title; from.title = 'tab' }
+
     var company = clean(firstText(doc, SELECTORS.company), FIELD_MAX)
-    var where = clean(firstText(doc, SELECTORS.location), FIELD_MAX) || fromTitle.location
-    var description = cleanDescription(firstText(doc, SELECTORS.description))
-    if (description.length < MIN_DESCRIPTION) description = cleanDescription(selection)
+    from.company = company ? 'page' : ''
+    if (!company && data && data.company) { company = data.company; from.company = 'data' }
+
+    var where = clean(firstText(doc, SELECTORS.location), FIELD_MAX)
+    from.location = where ? 'page' : ''
+    if (!where && data && data.location) { where = data.location; from.location = 'data' }
+    if (!where && fromTab.location) { where = fromTab.location; from.location = 'tab' }
+
+    // What the person selected wins: it is how they correct a page the selectors do not understand.
+    var description = cleanDescription(selection)
+    from.description = 'selection'
+    if (description.length < MIN_DESCRIPTION) {
+      var fromPage = cleanDescription(longestText(doc, SELECTORS.description))
+      var fromData = data ? data.description : ''
+      description = fromData.length > fromPage.length ? fromData : fromPage
+      from.description = fromData.length > fromPage.length ? 'data' : 'page'
+    }
     if (description.length < MIN_DESCRIPTION) return { ok: false, reason: 'noDescription' }
+    if (looksCut(description)) return { ok: false, reason: 'truncated' }
     if (!title) return { ok: false, reason: 'noTitle' }
     var clip = buildClip({ title: title, company: company, location: where, link: canonicalLink(loc.href), description: description })
-    return { ok: true, clip: clip, summary: { title: title, company: company, location: where, chars: description.length } }
+    return { ok: true, clip: clip, summary: { title: title, company: company, location: where, chars: description.length, from: from } }
   }
 
-  var api = { MARKER: MARKER, readPage: readPage, buildClip: buildClip, parseDocumentTitle: parseDocumentTitle, canonicalLink: canonicalLink, isIndeedHost: isIndeedHost }
+  /**
+   * A short structural report of the page for fixing the selectors: element names, ids, test ids,
+   * class names and text LENGTHS, with at most the first 50 characters of each text. Not the posting.
+   */
+  function report(doc, loc) {
+    if (!isIndeedHost(loc && loc.hostname)) return 'Not an Indeed page.'
+    var lines = ['SHORTLIST-PAGE-REPORT/1', 'host: ' + clean(loc.hostname, 80), 'path: ' + clean(loc.pathname, 120), 'tab title: ' + clean(doc.title, 200)]
+    var frames = all(doc, 'iframe').map(function (f) {
+      return clean(f.id || f.getAttribute('title') || 'unnamed', 40)
+    })
+    lines.push('iframes: ' + frames.length + (frames.length ? ' (' + frames.slice(0, 6).join(', ') + ')' : ''))
+    lines.push('structured job data: ' + (structured(doc) ? 'JobPosting found' : 'none'))
+    lines.push('selector hits: ' + ['title', 'company', 'location', 'description'].map(function (k) {
+      return k + '=' + (k === 'description' ? longestText(doc, SELECTORS[k]).length : firstText(doc, SELECTORS[k]).length)
+    }).join(' '))
+    var els = all(doc, '[data-testid], [id]')
+    var shown = 0
+    for (var i = 0; i < els.length && shown < 80; i++) {
+      var el = els[i]
+      var testid = (el.getAttribute && el.getAttribute('data-testid')) || ''
+      var id = el.id || ''
+      if (!/job|company|desc|title|location|salary|header|snippet|summary|apply/i.test(testid + ' ' + id)) continue
+      var text = textOf(el)
+      if (text.length < 15 || text.length > 30000) continue
+      shown++
+      lines.push(
+        String(el.tagName || '').toLowerCase() + ' id=' + clean(id, 40) + ' testid=' + clean(testid, 60) + ' class=' + clean(el.className, 50) + ' len=' + text.length + ' "' + clean(text, 50) + '"'
+      )
+    }
+    return lines.join('\n')
+  }
+
+  var api = { MARKER: MARKER, readPage: readPage, report: report, buildClip: buildClip, parseDocumentTitle: parseDocumentTitle, canonicalLink: canonicalLink, isIndeedHost: isIndeedHost, htmlToText: htmlToText }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.__shortlistCapture = api
 })(typeof globalThis !== 'undefined' ? globalThis : this)

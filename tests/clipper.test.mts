@@ -15,15 +15,19 @@ interface Capture {
 const capture = createRequire(import.meta.url)('../extension/shortlist-clipper/capture.js') as Capture
 
 /** A page with only the parts the clipper reads: elements by selector, and the tab title. */
-function page(parts: Record<string, string>, title = '') {
+function el(text: string, attrs: Record<string, string> = {}) {
+  return { innerText: text, textContent: text, id: attrs.id ?? '', className: attrs.class ?? '', tagName: attrs.tag ?? 'DIV', getAttribute: (n: string) => attrs[n] ?? null }
+}
+function page(parts: Record<string, string>, title = '', many: Record<string, unknown[]> = {}) {
   return {
     title,
-    querySelector: (sel: string) => (sel in parts ? { innerText: parts[sel] } : null)
+    querySelector: (sel: string) => (sel in parts ? el(parts[sel]!) : null),
+    querySelectorAll: (sel: string) => many[sel] ?? (sel in parts ? [el(parts[sel]!)] : [])
   }
 }
 
 const DESCRIPTION =
-  'Assist in researching emerging AI tools. Support the development and testing of AI/ML models. Explore generative AI, large language models and prompt engineering with Python.'
+  'Assist in researching emerging AI tools, frameworks and techniques. Support the development and testing of AI/ML models and applications. Explore generative AI, large language models and prompt engineering with Python. Help build chatbots, virtual assistants and automation. Work with APIs and relevant AI development frameworks under the guidance of senior engineers.'
 const FULL = {
   '[data-testid="jobsearch-JobInfoHeader-title"]': 'Artificial Intelligence & Generative AI (Internship) - job post',
   '[data-testid="inlineHeader-companyName"]': 'Acme Computers LLC',
@@ -89,7 +93,7 @@ test('tab titles with a dash in the job title keep the whole title', () => {
 })
 
 test('with no description and no selection it stops, and never falls back to the page text', () => {
-  const doc = { title: 'Jobs in Dubai - Indeed.com', querySelector: (sel: string) => (sel === 'h1' ? { innerText: 'Jobs' } : null), body: { innerText: 'dozens of other jobs '.repeat(50) } }
+  const doc = { ...page({ h1: 'Jobs' }, 'Jobs in Dubai - Indeed.com'), body: { innerText: 'dozens of other jobs '.repeat(50) } }
   assert.deepEqual(capture.readPage(doc, LOC, ''), { ok: false, reason: 'noDescription' })
   assert.deepEqual(capture.readPage(doc, LOC, 'too short'), { ok: false, reason: 'noDescription' })
 })
@@ -126,4 +130,70 @@ test('the link in the block is reduced to the job, with tracking parameters remo
   assert.equal(capture.canonicalLink('https://ae.indeed.com/jobs?q=ai&vjk=ABCDEF0123456789'), 'https://ae.indeed.com/viewjob?jk=abcdef0123456789')
   assert.equal(capture.canonicalLink('http://ae.indeed.com/viewjob?jk=1908d2256c8e5456'), '')
   assert.equal(capture.canonicalLink('https://example.com/viewjob?jk=1908d2256c8e5456'), '')
+})
+
+const PREVIEW =
+  'We are seeking motivated AI Interns who are eager to gain hands-on experience in Artificial Intelligence, Machine learning and generative AI across real projects, working with senior engineers on prototypes and internal tools for clients across the region\u2026'
+
+test('a short preview ending in an ellipsis is refused, not copied', () => {
+  const r = capture.readPage(page({ '#jobDescriptionText': PREVIEW }, 'AI Intern - Dubai - Indeed.com'), LOC, '')
+  assert.deepEqual(r, { ok: false, reason: 'truncated' })
+  assert.deepEqual(capture.readPage(page({ '#jobDescriptionText': 'We are seeking AI interns\u2026' }, 'AI Intern - Dubai - Indeed.com'), LOC, ''), { ok: false, reason: 'noDescription' })
+})
+
+test('a selection beats a preview on the page', () => {
+  const r = capture.readPage(page({ '#jobDescriptionText': PREVIEW }, 'AI Intern - Dubai - Indeed.com'), LOC, DESCRIPTION)
+  assert.ok(r.ok)
+  assert.equal(r.summary.from.description, 'selection')
+})
+
+test('the longest matching element wins over a shorter one', () => {
+  const doc = page({}, 'AI Intern - Dubai - Indeed.com', { '#jobDescriptionText': [el(PREVIEW), el(DESCRIPTION)] })
+  const r = capture.readPage(doc, LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.chars, DESCRIPTION.length)
+})
+
+test('structured job data fills what the page elements do not', () => {
+  const ld = JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'JobPosting', title: 'AI Intern', hiringOrganization: { name: 'Acme Computers' }, jobLocation: { address: { addressLocality: 'Dubai' } }, description: `<p>${DESCRIPTION}</p><ul><li>Python &amp; APIs</li></ul>` }] })
+  const doc = page({}, '', { 'script[type="application/ld+json"]': [el(ld)] })
+  const r = capture.readPage(doc, LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.company, 'Acme Computers')
+  assert.equal(r.summary.from.company, 'data')
+  assert.equal(r.summary.from.title, 'data')
+  assert.ok(r.clip.includes('Python & APIs'))
+  assert.ok(!/<[a-z]/i.test(r.clip))
+})
+
+test('the summary says where each part came from, and a missing company is visible', () => {
+  const r = capture.readPage(page({ '#jobDescriptionText': DESCRIPTION }, 'AI Intern - Dubai - Indeed.com'), LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.company, '')
+  assert.equal(r.summary.from.company, '')
+  assert.equal(r.summary.from.title, 'tab')
+  assert.equal(r.summary.from.location, 'tab')
+  assert.equal(r.summary.from.description, 'page')
+})
+
+test('the page report holds structure and lengths, not the posting or the address query', () => {
+  const many = {
+    iframe: [el('', { id: 'vjs-container-iframe', tag: 'IFRAME' })],
+    '[data-testid], [id]': [
+      el(DESCRIPTION, { id: 'jobDescriptionText', 'data-testid': 'jobsearch-JobComponent-description', class: 'jobsearch-JobComponent-description css-abc', tag: 'DIV' }),
+      el('x'.repeat(10), { id: 'jobTiny' }),
+      el('My private account menu text here', { id: 'accountMenu' })
+    ]
+  }
+  const doc = page({}, 'AI Intern - Dubai - Indeed.com', many)
+  const report = capture.report(doc, { hostname: 'ae.indeed.com', pathname: '/viewjob', href: 'https://ae.indeed.com/viewjob?jk=1908d2256c8e5456&utm_source=x' })
+  assert.ok(report.startsWith('SHORTLIST-PAGE-REPORT/1'))
+  assert.ok(report.includes('iframes: 1 (vjs-container-iframe)'))
+  assert.ok(report.includes(`len=${DESCRIPTION.length}`))
+  assert.ok(report.includes('jobsearch-JobComponent-description'))
+  assert.ok(!report.includes('jk=') && !report.includes('utm_source'), 'no address query')
+  assert.ok(!report.includes(DESCRIPTION), 'not the whole posting')
+  assert.ok(!report.includes('private account'), 'elements unrelated to the job are left out')
+  for (const line of report.split('\n')) assert.ok(line.length < 260, 'lines stay short')
+  assert.equal(capture.report(doc, { hostname: 'example.com', pathname: '/' }), 'Not an Indeed page.')
 })

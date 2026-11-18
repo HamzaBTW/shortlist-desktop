@@ -24,3 +24,18 @@ p {
 .ok {
   font-weight: 600;
 }
+button {
+  margin-top: 8px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+button:hover {
+  opacity: 1;
+}

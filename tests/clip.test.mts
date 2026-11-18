@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CLIP_MARKER, MAX_CLIP_CHARS, MAX_DESCRIPTION, clipInput, clipOffer, parseClip } from '../src/shared/clip.ts'
 
-const BODY = 'We are looking for an AI intern to explore generative AI and build small prototypes with Python.'
+const BODY =
+  'We are looking for an AI intern to explore generative AI and build small prototypes with Python. You will research new tools, support model testing, help build chatbots and automation, and work with APIs under the guidance of a senior engineer.'
 const block = (head: string[], body = BODY): string => [CLIP_MARKER, ...head, '---', body].join('\n')
 
 test('reads a valid block', () => {
@@ -35,6 +36,14 @@ test('refuses a block that is too long before reading it, and one with no real t
   assert.equal(parseClip(block(['Title: x'], 'a'.repeat(MAX_CLIP_CHARS + 1))), null)
   assert.equal(parseClip(block(['Title: AI Intern'], 'too short')), null)
   assert.equal(parseClip(block(['Company: Acme'])), null, 'a title is required')
+})
+
+test('a short preview cut off with an ellipsis is not a posting', () => {
+  const preview = 'We are seeking motivated AI Interns who are eager to gain hands-on experience in Artificial Intelligence, Machine learning and generative AI across real projects, working with senior engineers on prototypes and internal tools for clients across the region\u2026'
+  assert.ok(preview.length > 200)
+  assert.equal(parseClip(block(['Title: AI Intern'], preview)), null)
+  assert.equal(parseClip(block(['Title: AI Intern'], preview.replace('\u2026', '...'))), null)
+  assert.ok(parseClip(block(['Title: AI Intern'], preview.replace('\u2026', '.'))), 'the same text ending in a full stop is fine')
 })
 
 test('caps the description so the input stays under the run limit', () => {

@@ -118,7 +118,7 @@ Indeed does not let other programs open its pages, so Shortlist cannot read an I
 3. On an Indeed job page, click the Shortlist button in the toolbar. It says what it copied.
 4. In Shortlist, choose **Add a job**. The copied job is offered; choose **Use this job**.
 
-Limits: the button reads Indeed's page layout, which changes, so it is experimental. If it says it can't find the job text, select the job description with your mouse and click the button again. Browsers show a notice for extensions loaded this way, and if you uninstall Shortlist you should remove the button from your browser too. A store listing may come later. The extension's source is in `extension/shortlist-clipper/`.
+Limits: the button reads Indeed's page layout, which changes, so it is experimental. The popup says what it found and where from, and it refuses a short preview instead of copying it. If it says it can't find the whole job text, select the job description with your mouse and click the button again. If a page still isn't read correctly, **Copy a page report** in the popup copies the page's structure (element names and text lengths, not the posting) for a bug report. Browsers show a notice for extensions loaded this way, and if you uninstall Shortlist you should remove the button from your browser too. A store listing may come later. The extension's source is in `extension/shortlist-clipper/`.
 
 ## Contributing and security
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately as described in [SECURITY.md](SECURITY.md), not in a public issue.

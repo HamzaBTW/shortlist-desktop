@@ -15,7 +15,8 @@ export const CLIP_MARKER = 'SHORTLIST-CLIP/1'
 export const MAX_CLIP_CHARS = 200_000
 /** The posting text kept from a block; with the header lines it stays under the run input limit (60,000). */
 export const MAX_DESCRIPTION = 50_000
-const MIN_DESCRIPTION = 40
+// A real posting is far longer; shorter text is a preview or a fragment (the extension refuses it too).
+const MIN_DESCRIPTION = 200
 const FIELD_MAX = 160
 
 // Control characters (except newline and tab) and the bidirectional overrides that can make text
@@ -82,6 +83,8 @@ export function parseClip(raw: unknown): Clip | null {
     .slice(0, MAX_DESCRIPTION)
     .trim()
   const title = field(head.Title ?? '')
+  // A card snippet cut off with an ellipsis is not the posting.
+  if (/(?:\.\.\.|…)\s*$/.test(description) && description.length < 1000) return null
   if (!title || description.length < MIN_DESCRIPTION) return null
   return {
     title,
