@@ -7,8 +7,16 @@ import { clipOffer, parseClip } from '../src/shared/clip.ts'
 const DIR = new URL('../extension/shortlist-clipper/', import.meta.url)
 const read = (name: string): string => readFileSync(new URL(name, DIR), 'utf8')
 
+interface Summary {
+  title: string
+  company: string
+  location: string
+  chars: number
+  from: Record<string, string>
+}
 interface Capture {
-  readPage(doc: unknown, loc: unknown, selection: string): { ok: true; clip: string; summary: { title: string; company: string; location: string; chars: number } } | { ok: false; reason: string }
+  readPage(doc: unknown, loc: unknown, selection: string): { ok: true; clip: string; summary: Summary } | { ok: false; reason: string }
+  report(doc: unknown, loc: unknown): string
   parseDocumentTitle(raw: string): { title: string; location: string }
   canonicalLink(href: string): string
 }

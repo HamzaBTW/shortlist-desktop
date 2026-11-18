@@ -76,7 +76,7 @@ test('files a run wrote are kept on the job and add up across turns', () => {
 test('a job added from the browser button keeps its link apart from the text and its name from the first line', async () => {
   const { restore } = await import('../src/renderer/src/jobs.ts')
   const { clipOffer, CLIP_MARKER } = await import('../src/shared/clip.ts')
-  const offer = clipOffer([CLIP_MARKER, 'Title: AI Intern', 'Company: Acme', 'Link: https://ae.indeed.com/viewjob?jk=1908d2256c8e5456', '---', 'Explore generative AI, large language models and prompt engineering with Python.'].join('\n'))
+  const offer = clipOffer([CLIP_MARKER, 'Title: AI Intern', 'Company: Acme', 'Link: https://ae.indeed.com/viewjob?jk=1908d2256c8e5456', '---', 'Explore generative AI, large language models and prompt engineering with Python. You will research new tools, support model testing, help build chatbots and automation, and work with APIs under the guidance of a senior engineer.'].join('\n'))
   assert.ok(offer)
   const job = newJob('1', offer.input, 'r1', 5, 'apply', offer.link)
   assert.equal(job.link, 'https://ae.indeed.com/viewjob?jk=1908d2256c8e5456')
