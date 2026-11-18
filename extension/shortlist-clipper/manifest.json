@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Shortlist clipper",
+  "version": "0.1.0",
+  "description": "On your click, copies the Indeed job you are looking at so you can add it to Shortlist. Nothing leaves your computer.",
+  "minimum_chrome_version": "110",
+  "action": {
+    "default_title": "Copy this job for Shortlist",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "permissions": ["activeTab", "scripting", "clipboardWrite"]
+}
