@@ -7,6 +7,7 @@ import type { UpdateStatus } from '../../shared/updates'
 import { DEFAULT_SETTINGS, type RunStartResult, type Settings as SettingsData, type WorkspaceStatus } from '../../shared/ipc'
 import type { IncompleteJob, Pick, RankedJob, SearchData } from '../../shared/search'
 import { columnFor, type TrackerData, type TrackerRow } from '../../shared/tracker'
+import { readyToStart, shouldAutoStart } from '../../shared/clip'
 import { AddJobDialog } from './components/AddJobDialog'
 import { Launch } from './components/Launch'
 import { StatusDialog, type StatusTarget } from './components/StatusDialog'
@@ -248,6 +249,53 @@ export function App() {
     setView({ job: id })
     return null
   }
+
+  // Auto-start (Settings, on by default): a job copied with the browser button while the app was in the
+  // background is checked as soon as the person comes back. The rules are in shouldAutoStart; whatever
+  // it declines is offered in Add a job instead.
+  const handledClip = useRef('')
+  const clipAtBlur = useRef<string | null>(null)
+  const clipNow = useRef({ auto: false, ready: false, running: false, addJob, openAdd: () => {} })
+  // The engine is re-checked every time the window gets focus, and while it is "checking" it is not
+  // "ready": coming back to the app is exactly when auto-start has to decide. A check that follows a
+  // ready state counts as ready; if the engine is really gone the start fails and Add a job opens.
+  const wasReady = useRef(false)
+  if (engine && engine.state !== 'checking') wasReady.current = ready
+  const readyForClip = readyToStart({ ready, workspaceOk: Boolean(workspace?.ok), engineState: engine?.state, wasReady: wasReady.current })
+  clipNow.current = { auto: settings.autoStartClip, ready: readyForClip, running, addJob, openAdd: () => setAdding(true) }
+
+  useEffect(() => {
+    // A block already on the clipboard at launch is old news.
+    void window.shortlist.readClip().then((o) => {
+      if (o) handledClip.current = o.input
+    })
+    const onBlur = (): void => {
+      void window.shortlist.readClip().then((o) => {
+        clipAtBlur.current = o?.input ?? ''
+      })
+    }
+    const onFocus = (): void => {
+      const atBlur = clipAtBlur.current
+      clipAtBlur.current = null
+      void window.shortlist.readClip().then((offer) => {
+        const now = clipNow.current
+        if (!offer || !shouldAutoStart({ auto: now.auto, ready: now.ready, running: now.running, atBlur, current: offer.input, handled: handledClip.current })) return
+        handledClip.current = offer.input
+        void now.addJob(offer.input, offer.link).then((problem) => {
+          if (!problem) return
+          // It could not start: leave the job where Add a job will offer it.
+          handledClip.current = ''
+          now.openAdd()
+        })
+      })
+    }
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [])
 
   const reply = async (job: Job, text: string): Promise<string | null> => {
     if (!job.sessionId) return t('run.refused.badInput')
@@ -578,7 +626,7 @@ export function App() {
         </div>
       </main>
       <Launch ready={workspaceLoaded} />
-      <AddJobDialog open={adding} onClose={() => setAdding(false)} onSubmit={addJob} />
+      <AddJobDialog open={adding} onClose={() => setAdding(false)} onSubmit={addJob} handled={handledClip} />
       <StatusDialog target={updating} onClose={() => setUpdating(null)} onSubmit={recordStatus} />
     </div>
   )

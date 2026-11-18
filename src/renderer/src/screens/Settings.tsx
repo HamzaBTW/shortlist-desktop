@@ -168,7 +168,7 @@ export function Settings({ settings, onChange, workspace, onWorkspace, engines, 
         </div>
       </section>
 
-      <ClipperPanel />
+      <ClipperPanel settings={settings} onChange={onChange} />
 
       <section className="sl-tile panel">
         <h2 className="sl-t-title">{t('settings.appearance')}</h2>

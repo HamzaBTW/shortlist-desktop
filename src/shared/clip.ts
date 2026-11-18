@@ -113,3 +113,26 @@ export function clipOffer(raw: unknown): ClipOffer | null {
   const input = clipInput(clip)
   return { title: clip.title, company: clip.company, location: clip.location, link: clip.link, input, chars: clip.description.length }
 }
+
+/**
+ * Should the app start checking a copied job by itself? Only for a job copied while the app was in the
+ * background (so a block left on the clipboard from earlier never starts anything), never one already
+ * handled, never while another job runs (one run at a time) and never before the folder and AI engine
+ * are ready. Otherwise the job is simply offered in Add a job.
+ * atBlur: the block that was on the clipboard when the window was left (null: the window was never left).
+ */
+export function shouldAutoStart(s: { auto: boolean; ready: boolean; running: boolean; atBlur: string | null; current: string; handled: string }): boolean {
+  if (!s.auto || !s.ready || s.running) return false
+  if (s.atBlur === null) return false
+  return s.current !== '' && s.current !== s.atBlur && s.current !== s.handled
+}
+
+/**
+ * Is the app ready to start a job by itself? The AI engine is re-checked every time the window gets
+ * focus and is "checking" for a few seconds, which is exactly when a copied job has to be acted on. A
+ * check that follows a ready state counts as ready; if the engine really is gone, the start fails and the
+ * app opens Add a job instead.
+ */
+export function readyToStart(s: { ready: boolean; workspaceOk: boolean; engineState: string | undefined; wasReady: boolean }): boolean {
+  return s.ready || (s.workspaceOk && s.engineState === 'checking' && s.wasReady)
+}

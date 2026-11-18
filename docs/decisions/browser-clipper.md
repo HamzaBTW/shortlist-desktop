@@ -28,6 +28,12 @@ works, but it defeats the point of the app.
   person typed and through the framework's posting gate. The Indeed address is kept on the job in the app
   and is never put in the text sent to the AI (a link there could send the command down its Indeed-link
   branch).
+- **Auto-start, on by default (chosen by the user, 2026-11-18):** coming back to the app starts the fit check
+  by itself, but only for a block copied while the app was in the background (`shouldAutoStart`), once per
+  block, only when no other job is running and the folder and engine are ready; otherwise the job is offered
+  in Add a job. A block already on the clipboard at launch counts as handled. The cost of a web page abusing
+  this is one scoring run on the person's plan or key (the run only scores; the posting gate and permission
+  rules still apply). A Settings switch turns it off.
 - Clipboard hand-off first; a `shortlist://` link would add an entry point any web page could trigger.
 - Shipped as a folder next to the app (`extraResources`) to load unpacked; a store listing comes later.
 

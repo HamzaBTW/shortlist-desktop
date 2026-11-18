@@ -46,9 +46,14 @@ export interface Settings {
   updateCheck: boolean
   /** The engine that runs the commands. Chosen by the person; never switched automatically. */
   engine: (typeof RUN_ENGINES)[number]
+  /**
+   * Start checking a job as soon as one is copied with the browser button and the person comes back to
+   * the app (a fit check only; nothing is drafted). Off: the job is offered in Add a job instead.
+   */
+  autoStartClip: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code' }
+export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true }
 
 export interface AppInfo {
   name: string
@@ -215,6 +220,7 @@ export function cleanSettings(input: unknown, base: Settings = DEFAULT_SETTINGS)
   if ('slots' in raw) out.slots = cleanSlots(raw.slots, base.slots)
   if (typeof raw.setupDone === 'boolean') out.setupDone = raw.setupDone
   if (typeof raw.updateCheck === 'boolean') out.updateCheck = raw.updateCheck
+  if (typeof raw.autoStartClip === 'boolean') out.autoStartClip = raw.autoStartClip
   if (typeof raw.engine === 'string' && (RUN_ENGINES as readonly string[]).includes(raw.engine)) out.engine = raw.engine as Settings['engine']
   return out
 }

@@ -101,3 +101,26 @@ test('a description with a link in it never becomes the job link', () => {
   assert.ok(offer)
   assert.equal(offer.link, null)
 })
+
+test('auto-start only for a job copied while the app was in the background, once, and only when idle', async () => {
+  const { shouldAutoStart } = await import('../src/shared/clip.ts')
+  const base = { auto: true, ready: true, running: false, atBlur: '', current: 'job A', handled: '' }
+  assert.equal(shouldAutoStart(base), true, 'a new job appeared while away')
+  assert.equal(shouldAutoStart({ ...base, atBlur: 'job A' }), false, 'it was already on the clipboard when the window was left')
+  assert.equal(shouldAutoStart({ ...base, atBlur: 'job B' }), true, 'a different job replaced an older one')
+  assert.equal(shouldAutoStart({ ...base, handled: 'job A' }), false, 'never twice')
+  assert.equal(shouldAutoStart({ ...base, atBlur: null }), false, 'the window was never left')
+  assert.equal(shouldAutoStart({ ...base, current: '' }), false, 'nothing on the clipboard')
+  assert.equal(shouldAutoStart({ ...base, auto: false }), false, 'switched off')
+  assert.equal(shouldAutoStart({ ...base, running: true }), false, 'one run at a time')
+  assert.equal(shouldAutoStart({ ...base, ready: false }), false, 'folder or engine not ready')
+})
+
+test('an engine that is being re-checked still counts as ready if it was ready a moment ago', async () => {
+  const { readyToStart } = await import('../src/shared/clip.ts')
+  assert.equal(readyToStart({ ready: true, workspaceOk: true, engineState: 'ready', wasReady: true }), true)
+  assert.equal(readyToStart({ ready: false, workspaceOk: true, engineState: 'checking', wasReady: true }), true, 'the re-check on focus')
+  assert.equal(readyToStart({ ready: false, workspaceOk: true, engineState: 'checking', wasReady: false }), false, 'never ready yet')
+  assert.equal(readyToStart({ ready: false, workspaceOk: false, engineState: 'checking', wasReady: true }), false, 'no folder')
+  assert.equal(readyToStart({ ready: false, workspaceOk: true, engineState: 'notSignedIn', wasReady: true }), false, 'the check found a problem')
+})

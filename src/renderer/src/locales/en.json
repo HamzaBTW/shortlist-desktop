@@ -172,6 +172,9 @@
     "step2": "In your browser, open the extensions page (brave://extensions, chrome://extensions or edge://extensions) and turn on Developer mode.",
     "step3": "Choose Load unpacked and pick the folder Shortlist showed you.",
     "step4": "On an Indeed job page, click the Shortlist button in the toolbar, then choose Add a job here.",
+    "auto": "Start checking a job as soon as it is copied",
+    "autoOn": "On: when you copy a job with the button and come back to Shortlist, it starts checking how well the job fits you right away. Nothing is drafted until you say so. If another job is running, it is offered in Add a job instead.",
+    "autoOff": "Off: the copied job is offered in Add a job and waits until you press Use this job.",
     "note": "Your browser may warn about extensions loaded this way. That is normal. If you uninstall Shortlist, remove the button from your browser too.",
     "reveal": "Show the folder",
     "missing": "The button's folder wasn't found. Reinstall Shortlist, or download it again from the project page."

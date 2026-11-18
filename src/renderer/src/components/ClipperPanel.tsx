@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Settings } from '../../../shared/ipc'
 
 /** Settings: how to put the browser button (the Indeed clipper extension) in the person's browser. */
-export function ClipperPanel() {
+export function ClipperPanel({ settings, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
   const { t } = useTranslation()
   const [missing, setMissing] = useState(false)
 
@@ -23,6 +24,22 @@ export function ClipperPanel() {
         <li>{t('clipper.step4')}</li>
       </ol>
       <p className="sl-t-sm">{t('clipper.note')}</p>
+      <div className="setting-row">
+        <span className="sl-col">
+          <span id="clip-auto-label" className="setting-row__label">
+            {t('clipper.auto')}
+          </span>
+          <span className="sl-t-sm">{settings.autoStartClip ? t('clipper.autoOn') : t('clipper.autoOff')}</span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          className="sl-switch"
+          aria-checked={settings.autoStartClip}
+          aria-labelledby="clip-auto-label"
+          onClick={() => onChange({ autoStartClip: !settings.autoStartClip })}
+        />
+      </div>
       <div className="screen__actions">
         <button type="button" className="sl-btn" onClick={() => void reveal()}>
           {t('clipper.reveal')}

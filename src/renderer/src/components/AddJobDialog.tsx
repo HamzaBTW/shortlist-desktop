@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ClipOffer } from '../../../shared/clip'
 import { isIndeedLink } from '../../../shared/links'
@@ -8,26 +8,25 @@ interface AddJobDialogProps {
   onClose: () => void
   /** link: the posting's own address, kept on the job and never sent to the command. */
   onSubmit: (input: string, link?: string | null) => Promise<string | null>
+  /** The block already used, turned down or started automatically (kept by the app, so none runs twice). */
+  handled: MutableRefObject<string>
 }
 
 /**
  * "Add a job": paste a link or the posting text, then "Check my fit". While it is open it also looks
  * for a job copied with the browser button; only a valid block is shown, nothing else on the clipboard.
  */
-export function AddJobDialog({ open, onClose, onSubmit }: AddJobDialogProps) {
+export function AddJobDialog({ open, onClose, onSubmit, handled }: AddJobDialogProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [offer, setOffer] = useState<ClipOffer | null>(null)
-  // The block the person already used or turned down, so it is not offered again this session.
-  const skipped = useRef('')
-
   const look = useCallback(async (): Promise<void> => {
     const found = await window.shortlist.readClip()
-    if (found && found.input !== skipped.current) setOffer(found)
-  }, [])
+    if (found && found.input !== handled.current) setOffer(found)
+  }, [handled])
 
   useEffect(() => {
     const d = ref.current
@@ -63,13 +62,13 @@ export function AddJobDialog({ open, onClose, onSubmit }: AddJobDialogProps) {
   const acceptOffer = async (): Promise<void> => {
     if (!offer) return
     if (await send(offer.input, offer.link)) {
-      skipped.current = offer.input
+      handled.current = offer.input
       setOffer(null)
     }
   }
 
   const ignoreOffer = (): void => {
-    if (offer) skipped.current = offer.input
+    if (offer) handled.current = offer.input
     setOffer(null)
   }
 
