@@ -155,7 +155,26 @@
     "placeholder": "https://… or the full posting",
     "note": "We check how well it fits you first. Nothing is drafted until you say so.",
     "cancel": "Cancel",
-    "submit": "Check my fit"
+    "submit": "Check my fit",
+    "indeedLink": "Indeed links can't be opened, so there is nothing to read from this one. On the Indeed job page, click the Shortlist button in your browser, then come back here and the job will be waiting. You can set the button up in Settings.",
+    "clip": {
+      "found": "Copied from your browser:",
+      "size_one": "{{count}} character of job text",
+      "size_other": "{{count}} characters of job text",
+      "use": "Use this job",
+      "ignore": "Ignore"
+    }
+  },
+  "clipper": {
+    "title": "Browser button for Indeed",
+    "lead": "Indeed doesn't allow other programs to open its pages, so Shortlist can't read an Indeed link. This small button for your browser copies the job you are looking at, only when you click it, and Add a job picks it up. It works in Brave, Chrome and Edge, only on Indeed pages, and sends nothing anywhere.",
+    "step1": "Choose Show the folder, below.",
+    "step2": "In your browser, open the extensions page (brave://extensions, chrome://extensions or edge://extensions) and turn on Developer mode.",
+    "step3": "Choose Load unpacked and pick the folder Shortlist showed you.",
+    "step4": "On an Indeed job page, click the Shortlist button in the toolbar, then choose Add a job here.",
+    "note": "Your browser may warn about extensions loaded this way. That is normal. If you uninstall Shortlist, remove the button from your browser too.",
+    "reveal": "Show the folder",
+    "missing": "The button's folder wasn't found. Reinstall Shortlist, or download it again from the project page."
   },
   "run": {
     "refused": {

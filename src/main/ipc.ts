@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron'
 import { safeWebLink } from './links'
+import { readClipOffer, revealClipper } from './clip'
 import { APP_NAME } from '../shared/app-info'
 import { Channels, type AppInfo, type Settings } from '../shared/ipc'
 import { isAppUrl } from './security'
@@ -136,6 +137,8 @@ export function registerIpc(): void {
     await shell.openExternal(url)
     return true
   })
+  handle(Channels.clipRead, () => readClipOffer())
+  handle(Channels.clipperReveal, () => revealClipper())
   handle(Channels.outcomeRecord, async (_event, raw) => {
     const ws = workspacePath()
     const req = cleanRequest(raw)

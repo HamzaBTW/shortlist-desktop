@@ -1,35 +1,76 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { ClipOffer } from '../../../shared/clip'
+import { isIndeedLink } from '../../../shared/links'
 
 interface AddJobDialogProps {
   open: boolean
   onClose: () => void
-  onSubmit: (input: string) => Promise<string | null>
+  /** link: the posting's own address, kept on the job and never sent to the command. */
+  onSubmit: (input: string, link?: string | null) => Promise<string | null>
 }
 
-/** "Add a job": paste a link or the posting text, then "Check my fit". */
+/**
+ * "Add a job": paste a link or the posting text, then "Check my fit". While it is open it also looks
+ * for a job copied with the browser button; only a valid block is shown, nothing else on the clipboard.
+ */
 export function AddJobDialog({ open, onClose, onSubmit }: AddJobDialogProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [offer, setOffer] = useState<ClipOffer | null>(null)
+  // The block the person already used or turned down, so it is not offered again this session.
+  const skipped = useRef('')
+
+  const look = useCallback(async (): Promise<void> => {
+    const found = await window.shortlist.readClip()
+    if (found && found.input !== skipped.current) setOffer(found)
+  }, [])
 
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (open && !d.open) {
       setError(null)
+      setOffer(null)
       d.showModal()
+      void look()
     } else if (!open && d.open) d.close()
-  }, [open])
+  }, [open, look])
 
-  const submit = async (): Promise<void> => {
+  // Copying on the job page, then switching back here, is the usual order: look again on focus.
+  useEffect(() => {
+    if (!open) return
+    const onFocus = (): void => void look()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [open, look])
+
+  const send = async (input: string, link: string | null): Promise<boolean> => {
     setBusy(true)
-    const problem = await onSubmit(text)
+    const problem = await onSubmit(input, link)
     setBusy(false)
     if (problem) setError(problem)
-    else setText('')
+    return !problem
+  }
+
+  const submit = async (): Promise<void> => {
+    if (await send(text, null)) setText('')
+  }
+
+  const acceptOffer = async (): Promise<void> => {
+    if (!offer) return
+    if (await send(offer.input, offer.link)) {
+      skipped.current = offer.input
+      setOffer(null)
+    }
+  }
+
+  const ignoreOffer = (): void => {
+    if (offer) skipped.current = offer.input
+    setOffer(null)
   }
 
   return (
@@ -45,6 +86,22 @@ export function AddJobDialog({ open, onClose, onSubmit }: AddJobDialogProps) {
         <h2 id="add-job-title" className="sl-t-title">
           {t('addJob.title')}
         </h2>
+        {offer && (
+          <div className="clip-offer rise" role="status">
+            <p className="sl-t-sm">{t('addJob.clip.found')}</p>
+            <p className="clip-offer__title">{offer.title}</p>
+            {(offer.company || offer.location) && <p className="sl-t-sm">{[offer.company, offer.location].filter(Boolean).join(' · ')}</p>}
+            <p className="sl-t-sm">{t('addJob.clip.size', { count: offer.chars })}</p>
+            <div className="clip-offer__actions">
+              <button type="button" className="sl-btn sl-btn--primary sl-btn--sm" disabled={busy} onClick={() => void acceptOffer()}>
+                {t('addJob.clip.use')}
+              </button>
+              <button type="button" className="sl-btn sl-btn--sm" onClick={ignoreOffer}>
+                {t('addJob.clip.ignore')}
+              </button>
+            </div>
+          </div>
+        )}
         <label htmlFor="add-job-input" className="sl-t-sm">
           {t('addJob.label')}
         </label>
@@ -57,6 +114,11 @@ export function AddJobDialog({ open, onClose, onSubmit }: AddJobDialogProps) {
           placeholder={t('addJob.placeholder')}
           autoFocus
         />
+        {isIndeedLink(text) && (
+          <p role="note" className="notice">
+            {t('addJob.indeedLink')}
+          </p>
+        )}
         <p className="sl-t-sm">{t('addJob.note')}</p>
         {error && (
           <p role="alert" className="notice">

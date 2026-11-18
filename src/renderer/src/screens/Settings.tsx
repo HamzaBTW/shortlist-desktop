@@ -8,6 +8,7 @@ import type { ToolCheck } from '../../../shared/health'
 import { RELEASES_PAGE, type UpdateStatus } from '../../../shared/updates'
 import { SOURCES, MAX_SLOT, type Source } from '../../../shared/slots'
 import { WorkspacePanel } from '../components/WorkspacePanel'
+import { ClipperPanel } from '../components/ClipperPanel'
 
 const THEMES: { id: ThemeChoice; key: string }[] = [
   { id: 'midnight', key: 'settings.themeMidnight' },
@@ -166,6 +167,8 @@ export function Settings({ settings, onChange, workspace, onWorkspace, engines, 
           ))}
         </div>
       </section>
+
+      <ClipperPanel />
 
       <section className="sl-tile panel">
         <h2 className="sl-t-title">{t('settings.appearance')}</h2>

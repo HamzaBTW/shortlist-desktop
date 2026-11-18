@@ -72,3 +72,18 @@ test('files a run wrote are kept on the job and add up across turns', () => {
   // An event from another run is ignored.
   assert.deepEqual(applyEvent(job, { type: 'documents', runId: 'other', files: ['cv/z.pdf'] }).documents, job.documents)
 })
+
+test('a job added from the browser button keeps its link apart from the text and its name from the first line', async () => {
+  const { restore } = await import('../src/renderer/src/jobs.ts')
+  const { clipOffer, CLIP_MARKER } = await import('../src/shared/clip.ts')
+  const offer = clipOffer([CLIP_MARKER, 'Title: AI Intern', 'Company: Acme', 'Link: https://ae.indeed.com/viewjob?jk=1908d2256c8e5456', '---', 'Explore generative AI, large language models and prompt engineering with Python.'].join('\n'))
+  assert.ok(offer)
+  const job = newJob('1', offer.input, 'r1', 5, 'apply', offer.link)
+  assert.equal(job.link, 'https://ae.indeed.com/viewjob?jk=1908d2256c8e5456')
+  assert.ok(!job.input.includes('indeed'))
+  assert.equal(job.title, 'AI Intern — Acme')
+  // What the store gives back after a restart still has it.
+  const back = restore(JSON.parse(JSON.stringify(job)), 'stopped')
+  assert.equal(back?.link, 'https://ae.indeed.com/viewjob?jk=1908d2256c8e5456')
+  assert.equal(newJob('2', 'pasted text', 'r2').link, undefined)
+})

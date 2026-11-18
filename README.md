@@ -70,8 +70,17 @@ You choose one engine in **Settings › AI engine**. Shortlist never switches en
 - **The API-key check.** Only when you save a key: one request to `api.anthropic.com/v1/models` with that key.
 - **Setting up a new folder** (wizard, only if you choose it): your installed Git copies the framework from GitHub (`HamzaBTW/ai-job-search` for the UAE, `ai-job-search-dev/ai-job-search` elsewhere) at a commit tested with this release. No submodules, no hooks, and the copy's push address is set to `DISABLED`.
 - **Links you click** (a job posting, "Show me how") open in your own browser.
+- **The browser button** (optional, below) makes no network request of its own.
 
 The update check and the key check each use their own locked-down connection that can reach only that one address. Nothing else goes over the network. Reports, the PDF export and "Update status" work offline.
+
+### The browser button (optional)
+The button is a separate, tiny browser extension that you load yourself (see [Browser button for Indeed](#browser-button-for-indeed-experimental)). It is not part of the app's window and does nothing unless you click it.
+- **Permissions, and nothing else:** `activeTab` (the page you are looking at, only after you click), `scripting` (to read that page) and `clipboardWrite` (to copy the result). It has no access to any site on its own, no background code, no storage and no network access. A test in this repository fails if the manifest asks for more.
+- **What it copies:** the job title, company, city and description of the Indeed page you clicked on, as plain text, to your clipboard. If it cannot find the job text it says so and copies nothing; it never copies the whole page.
+- **What the app does with it:** while **Add a job** is open, the app looks at your clipboard in its main process. It shows a card only when the clipboard starts with Shortlist's own marker line; anything else you copied (a password, anything) is ignored, never shown to the window, never stored or logged. You must press **Use this job** before anything is sent to the AI.
+- **The text is untrusted.** Any web page can put the same marker on a clipboard, so it is treated exactly like text you pasted: it goes to `/apply` and through the framework's posting check. The Indeed address stays in the app, to open the posting later; it is not sent to the AI.
+- **Indeed's terms** restrict automated access to its pages. The button reads only the page in front of you, only when you click, and sends nothing anywhere, but whether that suits you is your decision.
 
 ### Where Shortlist keeps its own data
 In your app-data folder (`%APPDATA%\Shortlist` on Windows, `~/Library/Application Support/Shortlist` on macOS, `~/.config/Shortlist` on Linux):
@@ -101,6 +110,15 @@ These are always refused, whatever the settings: changes outside your folder, up
 
 ## Job sources
 Settings has a number per source (LinkedIn, freehire, Indeed, careers pages; 5 each by default; 0 skips a source) that limits how many postings each adds per search. Postings missing a company, location, description or apply link are listed so you can close them with one click. Indeed cannot load more results, so a source that falls short may stay short.
+
+## Browser button for Indeed (experimental)
+Indeed does not let other programs open its pages, so Shortlist cannot read an Indeed link you paste. Jobs found with **Find new jobs** already arrive with their text. For a job you find yourself on Indeed, the browser button copies it for you:
+1. In Shortlist, open **Settings › Browser button for Indeed** and choose **Show the folder**.
+2. In Brave, Chrome or Edge, open the extensions page, turn on **Developer mode** and choose **Load unpacked**. Pick the folder Shortlist showed you.
+3. On an Indeed job page, click the Shortlist button in the toolbar. It says what it copied.
+4. In Shortlist, choose **Add a job**. The copied job is offered; choose **Use this job**.
+
+Limits: the button reads Indeed's page layout, which changes, so it is experimental. If it says it can't find the job text, select the job description with your mouse and click the button again. Browsers show a notice for extensions loaded this way, and if you uninstall Shortlist you should remove the button from your browser too. A store listing may come later. The extension's source is in `extension/shortlist-clipper/`.
 
 ## Contributing and security
 See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately as described in [SECURITY.md](SECURITY.md), not in a public issue.

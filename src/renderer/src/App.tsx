@@ -236,13 +236,14 @@ export function App() {
   const running = jobs.some((j) => j.phase === 'running')
   const ready = Boolean(workspace?.ok) && engine?.state === 'ready'
 
-  const addJob = async (input: string): Promise<string | null> => {
+  /** link: the posting's own address when the job came from the browser button; it never goes to the command. */
+  const addJob = async (input: string, link?: string | null): Promise<string | null> => {
     const rows = (await reloadTracker()).rows
     const r = await window.shortlist.startRun({ command: 'apply', input })
     if (!r.ok) return runProblem(r)
     const id = crypto.randomUUID()
     before.current.set(r.runId, { jobId: id, rows })
-    setJobs((all) => [newJob(id, input, r.runId), ...all])
+    setJobs((all) => [newJob(id, input, r.runId, Date.now(), 'apply', link), ...all])
     setAdding(false)
     setView({ job: id })
     return null

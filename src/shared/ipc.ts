@@ -1,6 +1,7 @@
 // The only bridge between the screens (renderer) and the main process.
 // Everything the screens can ask for is listed here; nothing else is exposed.
 
+import type { ClipOffer } from './clip'
 import type { DocFile } from './documents'
 import type { NewFolderResult, Region } from './framework'
 import type { UpdateStatus } from './updates'
@@ -101,6 +102,8 @@ export const Channels = {
   picksList: 'picks:list',
   picksSet: 'picks:set',
   openLink: 'link:open',
+  clipRead: 'clip:read',
+  clipperReveal: 'clipper:reveal',
   documentsFor: 'documents:for',
   documentsOpen: 'documents:open',
   outcomeRecord: 'outcome:record',
@@ -178,6 +181,14 @@ export interface ShortlistApi {
   setPick(key: string, pick: Pick | null): Promise<boolean>
   /** Opens a web link (http/https only) in the person's own browser. */
   openLink(url: string): Promise<boolean>
+  /**
+   * A job copied with the browser button, if the clipboard holds one right now. The main process
+   * looks at the clipboard; only a valid block comes back, anything else the person copied never
+   * reaches the screens.
+   */
+  readClip(): Promise<ClipOffer | null>
+  /** Shows the browser button's folder (the extension to load in the browser). false if it is missing. */
+  revealClipper(): Promise<boolean>
   /** The PDFs a job drafted (recorded ones, else matched by company and role). Read-only. */
   documentsFor(request: { paths: string[]; company: string; role: string; hints?: string[] }): Promise<{ files: DocFile[]; byName: boolean }>
   /** Opens a drafted PDF (only inside cv/ or cover_letters/), or shows it in its folder. */

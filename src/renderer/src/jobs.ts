@@ -44,6 +44,11 @@ export interface Job {
   target?: string
   /** PDFs (cv/..., cover_letters/...) this job's runs wrote, as relative paths. */
   documents?: string[]
+  /**
+   * The posting's own web address when the job came from the browser button. Kept apart from `input`
+   * (the text the command receives), so the command never sees the link.
+   */
+  link?: string
 }
 
 const TOOL_STEPS: Record<string, StepKey> = {
@@ -103,11 +108,13 @@ export function newJob(
   input: string,
   runId: string,
   createdAt = Date.now(),
-  kind: Job['kind'] = 'apply'
+  kind: Job['kind'] = 'apply',
+  link?: string | null
 ): Job {
   return {
     id,
     kind,
+    ...(link ? { link } : {}),
     trackerKey: null,
     createdAt,
     input,

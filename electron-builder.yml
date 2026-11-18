@@ -13,6 +13,10 @@ extraResources:
     to: licenses
     filter:
       - OFL-*.txt
+  # The browser button (Indeed clipper) the person loads in their browser. Outside the asar so the
+  # browser can read it from a normal folder.
+  - from: extension/shortlist-clipper
+    to: extension
 
 # Turn off Electron features this app never uses, so they can't be abused.
 electronFuses:

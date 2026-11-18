@@ -37,7 +37,7 @@ export function JobDetail({ job, row, busy, fitView, onFitView, onReply, onNotNo
   const [problem, setProblem] = useState<string | null>(null)
   const running = job.phase === 'running'
   const isApply = (job.kind ?? 'apply') === 'apply'
-  const link = isApply ? postingLink(row?.source, job.input) : null
+  const link = isApply ? postingLink(row?.source, job.input, job.link) : null
 
   const send = async (text: string): Promise<void> => {
     setProblem(await onReply(job, text))
