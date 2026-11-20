@@ -74,7 +74,7 @@ async function main() {
     s.chars + ' characters of job text ' + (SOURCE[s.from.description] || '')
   ]
   var warn = s.company ? '' : ' The company was not found, so check the posting names it.'
-  show('Copied: ' + s.title, lines.join(' · ') + '.' + warn + ' Now switch to Shortlist and choose Add a job.', true)
+  show('Copied: ' + s.title, lines.join(' · ') + '.' + warn + ' Now switch to Shortlist.', true)
 }
 
 reportBtn.addEventListener('click', async function () {
