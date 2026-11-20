@@ -109,6 +109,7 @@ export const Channels = {
   openLink: 'link:open',
   clipRead: 'clip:read',
   clipperReveal: 'clipper:reveal',
+  windowMode: 'window:mode',
   documentsFor: 'documents:for',
   documentsOpen: 'documents:open',
   outcomeRecord: 'outcome:record',
@@ -192,6 +193,11 @@ export interface ShortlistApi {
    * reaches the screens.
    */
   readClip(): Promise<ClipOffer | null>
+  /**
+   * Makes the window small and always on top ("mini"), or puts it back as it was ("full"). Used by the
+   * compact window that opens when a job is copied with the browser button.
+   */
+  setWindowMode(mode: 'mini' | 'full'): Promise<boolean>
   /** Shows the browser button's folder (the extension to load in the browser). false if it is missing. */
   revealClipper(): Promise<boolean>
   /** The PDFs a job drafted (recorded ones, else matched by company and role). Read-only. */

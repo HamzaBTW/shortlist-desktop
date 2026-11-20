@@ -39,6 +39,7 @@ const api: ShortlistApi = {
   setPick: (key, pick) => ipcRenderer.invoke(Channels.picksSet, { key, pick }),
   openLink: (url) => ipcRenderer.invoke(Channels.openLink, url),
   readClip: () => ipcRenderer.invoke(Channels.clipRead),
+  setWindowMode: (mode) => ipcRenderer.invoke(Channels.windowMode, mode),
   revealClipper: () => ipcRenderer.invoke(Channels.clipperReveal),
   documentsFor: (request) => ipcRenderer.invoke(Channels.documentsFor, request),
   openDocument: (path, reveal) => ipcRenderer.invoke(Channels.documentsOpen, { path, reveal }),

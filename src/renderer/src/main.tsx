@@ -5,6 +5,7 @@ import './styles/tokens.css'
 import '@design/components.css'
 import './styles/app.css'
 import './styles/motion.css'
+import './styles/mini.css'
 import './i18n'
 import { App } from './App'
 

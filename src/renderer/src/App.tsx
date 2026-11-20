@@ -7,9 +7,10 @@ import type { UpdateStatus } from '../../shared/updates'
 import { DEFAULT_SETTINGS, type RunStartResult, type Settings as SettingsData, type WorkspaceStatus } from '../../shared/ipc'
 import type { IncompleteJob, Pick, RankedJob, SearchData } from '../../shared/search'
 import { columnFor, type TrackerData, type TrackerRow } from '../../shared/tracker'
-import { readyToStart, shouldAutoStart } from '../../shared/clip'
+import { readyToStart, shouldAutoStart, type ClipOffer } from '../../shared/clip'
 import { AddJobDialog } from './components/AddJobDialog'
 import { Launch } from './components/Launch'
+import { MiniWindow } from './components/MiniWindow'
 import { StatusDialog, type StatusTarget } from './components/StatusDialog'
 import { outcomeRequest, type OutcomeChoice } from './outcome'
 import { Sidebar, type Route } from './components/Sidebar'
@@ -27,6 +28,17 @@ import { slotsArg, topUpSlots, type Freed, type Source, type SourceLabel } from 
 import { useTheme } from './useTheme'
 
 export type View = Route | { job: string } | { row: string }
+
+/** The compact window: a copied job being offered, and the job it follows once Yes is chosen. */
+interface MiniData {
+  offer: ClipOffer
+  jobId: string | null
+  /** Stop was pressed and the note box is open. */
+  feedback: boolean
+  /** The job was stored for later (or "Not now"). */
+  stored: boolean
+  problem: string | null
+}
 
 export function App() {
   const { t } = useTranslation()
@@ -50,6 +62,7 @@ export function App() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [tracker, setTracker] = useState<TrackerData | null>(null)
   const [adding, setAdding] = useState(false)
+  const [mini, setMini] = useState<MiniData | null>(null)
   const [updating, setUpdating] = useState<StatusTarget | null>(null)
   const [search, setSearch] = useState<SearchData | null>(null)
   const [picks, setPicks] = useState<Record<string, Pick>>({})
@@ -250,19 +263,27 @@ export function App() {
     return null
   }
 
-  // Auto-start (Settings, on by default): a job copied with the browser button while the app was in the
-  // background is checked as soon as the person comes back. The rules are in shouldAutoStart; whatever
+  // A job copied with the browser button while the app was in the background opens the compact window
+  // (Settings, on by default) and asks whether to check it. The rules are in shouldAutoStart; whatever
   // it declines is offered in Add a job instead.
   const handledClip = useRef('')
   const clipAtBlur = useRef<string | null>(null)
-  const clipNow = useRef({ auto: false, ready: false, running: false, addJob, openAdd: () => {} })
+  const clipNow = useRef({ auto: false, ready: false, miniBusy: false, showOffer: (_offer: ClipOffer): void => {} })
   // The engine is re-checked every time the window gets focus, and while it is "checking" it is not
   // "ready": coming back to the app is exactly when auto-start has to decide. A check that follows a
   // ready state counts as ready; if the engine is really gone the start fails and Add a job opens.
   const wasReady = useRef(false)
   if (engine && engine.state !== 'checking') wasReady.current = ready
   const readyForClip = readyToStart({ ready, workspaceOk: Boolean(workspace?.ok), engineState: engine?.state, wasReady: wasReady.current })
-  clipNow.current = { auto: settings.autoStartClip, ready: readyForClip, running, addJob, openAdd: () => setAdding(true) }
+  // The compact window is following a job that is still running (or whose note box is open): a new copy waits.
+  const miniJobNow = mini?.jobId ? jobs.find((j) => j.id === mini.jobId) ?? null : null
+  const miniBusy = Boolean(mini && (mini.feedback || miniJobNow?.phase === 'running'))
+  clipNow.current = {
+    auto: settings.autoStartClip,
+    ready: readyForClip && wizard === false,
+    miniBusy,
+    showOffer: (offer) => setMini({ offer, jobId: null, feedback: false, stored: false, problem: null })
+  }
 
   useEffect(() => {
     // A block already on the clipboard at launch is old news.
@@ -279,14 +300,11 @@ export function App() {
       clipAtBlur.current = null
       void window.shortlist.readClip().then((offer) => {
         const now = clipNow.current
-        if (!offer || !shouldAutoStart({ auto: now.auto, ready: now.ready, running: now.running, atBlur, current: offer.input, handled: handledClip.current })) return
+        // Whether another job is running is not asked here: the compact window says so itself.
+        if (!offer || !shouldAutoStart({ auto: now.auto, ready: now.ready, running: false, atBlur, current: offer.input, handled: handledClip.current })) return
+        if (now.miniBusy) return
         handledClip.current = offer.input
-        void now.addJob(offer.input, offer.link).then((problem) => {
-          if (!problem) return
-          // It could not start: leave the job where Add a job will offer it.
-          handledClip.current = ''
-          now.openAdd()
-        })
+        now.showOffer(offer)
       })
     }
     window.addEventListener('blur', onBlur)
@@ -297,6 +315,12 @@ export function App() {
     }
   }, [])
 
+  // The window is small and on top only while the compact window is open.
+  const miniOpen = mini !== null && wizard === false
+  useEffect(() => {
+    void window.shortlist.setWindowMode(miniOpen ? 'mini' : 'full')
+  }, [miniOpen])
+
   const reply = async (job: Job, text: string): Promise<string | null> => {
     if (!job.sessionId) return t('run.refused.badInput')
     const rows = (await reloadTracker()).rows
@@ -305,6 +329,51 @@ export function App() {
     before.current.set(r.runId, { jobId: job.id, rows })
     setJobs((all) => all.map((j) => (j.id === job.id ? continued(j, r.runId) : j)))
     return null
+  }
+
+  /** Compact window, step 1 -> 2: "Yes, check it" runs /apply on the copied text (a fit check only). */
+  const miniYes = async (): Promise<void> => {
+    if (!mini) return
+    const offer = mini.offer
+    const rows = (await reloadTracker()).rows
+    const r = await window.shortlist.startRun({ command: 'apply', input: offer.input })
+    if (!r.ok) {
+      setMini((m) => (m ? { ...m, problem: runProblem(r) } : m))
+      return
+    }
+    const id = crypto.randomUUID()
+    before.current.set(r.runId, { jobId: id, rows })
+    setJobs((all) => [newJob(id, offer.input, r.runId, Date.now(), 'apply', offer.link), ...all])
+    setMini({ offer, jobId: id, feedback: false, stored: false, problem: null })
+  }
+
+  /** "Store it for later": a saved job with no run. */
+  const miniStore = (): void => {
+    if (!mini) return
+    const id = crypto.randomUUID()
+    const job: Job = { ...newJob(id, mini.offer.input, '', Date.now(), 'apply', mini.offer.link), runId: null, phase: 'notNow', steps: [] }
+    setJobs((all) => [job, ...all])
+    setMini({ ...mini, jobId: id, stored: true })
+  }
+
+  /** Cancel / Start again: the stopped job is removed from the app's own list and the offer comes back. */
+  const miniReset = (): void => {
+    if (!mini) return
+    if (mini.jobId) {
+      const id = mini.jobId
+      void window.shortlist.deleteJob(id)
+      saved.current.delete(id)
+      setJobs((all) => all.filter((j) => j.id !== id))
+    }
+    setMini({ offer: mini.offer, jobId: null, feedback: false, stored: false, problem: null })
+  }
+
+  const miniSend = async (note: string): Promise<string | null> => {
+    if (!miniJobNow) return null
+    if (!miniJobNow.sessionId) return t('mini.noSession')
+    const problem = await reply(miniJobNow, note)
+    if (!problem) setMini((m) => (m ? { ...m, feedback: false } : m))
+    return problem
   }
 
   /** Wizard step 5: the framework's own /setup, as a job the wizard follows. */
@@ -579,6 +648,41 @@ export function App() {
       setView('home')
       setAdding(true)
     } else setView(then === 'settings' ? 'settings' : 'home')
+  }
+
+  if (mini && wizard === false) {
+    return (
+      <div className="app app--mini">
+        <MiniWindow
+          offer={mini.offer}
+          job={miniJobNow}
+          stored={mini.stored}
+          feedback={mini.feedback}
+          problem={mini.problem}
+          busyElsewhere={jobs.some((j) => j.phase === 'running' && j.id !== mini.jobId)}
+          ready={readyForClip}
+          onYes={() => void miniYes()}
+          onLater={miniStore}
+          onStop={() => {
+            void window.shortlist.cancelRun()
+            setMini({ ...mini, feedback: true })
+          }}
+          onSend={miniSend}
+          onCancelFeedback={miniReset}
+          onPrepare={() => (miniJobNow ? reply(miniJobNow, 'Yes, proceed with drafting the CV and cover letter for this role.') : Promise.resolve(null))}
+          onNotNow={() => {
+            if (miniJobNow) notNow(miniJobNow)
+            setMini({ ...mini, stored: true })
+          }}
+          onClose={() => setMini(null)}
+          onOpenApp={() => {
+            if (mini.jobId) setView({ job: mini.jobId })
+            setMini(null)
+          }}
+          onStartAgain={miniReset}
+        />
+      </div>
+    )
   }
 
   if (wizard) {
