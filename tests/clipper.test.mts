@@ -184,6 +184,49 @@ test('the summary says where each part came from, and a missing company is visib
   assert.equal(r.summary.from.description, 'page')
 })
 
+// The layout seen in a real page report (2026-11-20): new test ids, the company in one element with the
+// rating and place, a header link "Company reviews", and the report button at the end of the job content.
+const NEW_LAYOUT = {
+  '[data-testid="vj-job-title"]': 'AI Engineer – Generative AI and Automation',
+  '[data-testid="company-info-metadata"]': 'Acme Group · 4.0 Dubai',
+  'a[href*="/cmp/"]': 'Company reviews',
+  '[data-testid="viewjob-job-content"]': `Job details\nPay information not provided\nFull-time\nFull job description\n${DESCRIPTION}\nIs there a problem with this job?`
+}
+const NEW_TITLE = 'AI Engineer – Generative AI and Automation - Dubai - Indeed.com'
+
+test('reads the current Indeed layout: title, company, place and the whole job content', () => {
+  const r = capture.readPage(page(NEW_LAYOUT, NEW_TITLE), LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.title, 'AI Engineer – Generative AI and Automation')
+  assert.equal(r.summary.company, 'Acme Group')
+  assert.equal(r.summary.location, 'Dubai')
+  assert.equal(r.summary.from.description, 'page')
+  assert.ok(r.clip.includes(DESCRIPTION))
+  assert.ok(r.clip.includes('Full-time'), 'the job details block is kept')
+  assert.ok(!r.clip.includes('Is there a problem'), 'the report button text is dropped')
+})
+
+test('the company block also works when its parts are on separate lines', () => {
+  const r = capture.readPage(page({ ...NEW_LAYOUT, '[data-testid="company-info-metadata"]': 'Acme Group\n·\n4.0\nDubai' }, NEW_TITLE), LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.company, 'Acme Group')
+  assert.equal(r.summary.location, 'Dubai')
+})
+
+test('the header link "Company reviews" is never taken as the company', () => {
+  const r = capture.readPage(page({ ...NEW_LAYOUT, '[data-testid="company-info-metadata"]': '' }, NEW_TITLE), LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.company, '')
+  assert.ok(!r.clip.includes('Company reviews'))
+  assert.ok(!capture.report(page(NEW_LAYOUT, NEW_TITLE), { hostname: 'ae.indeed.com', pathname: '/viewjob' }).includes('company=15'))
+})
+
+test('a rating alone is not a company, and the place is not repeated as the company', () => {
+  const r = capture.readPage(page({ ...NEW_LAYOUT, '[data-testid="company-info-metadata"]': '4.0 Dubai' }, NEW_TITLE), LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.company, '')
+})
+
 test('the page report holds structure and lengths, not the posting or the address query', () => {
   const many = {
     iframe: [el('', { id: 'vjs-container-iframe', tag: 'IFRAME' })],

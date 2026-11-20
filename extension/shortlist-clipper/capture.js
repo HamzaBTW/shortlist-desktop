@@ -22,12 +22,20 @@
   // indeed.com and its subdomains (ae.indeed.com) and country domains (indeed.co.uk, indeed.fr).
   var INDEED_HOST = /^(?:[a-z0-9-]+\.)*indeed\.(?:com|co\.[a-z]{2}|[a-z]{2})$/i
 
+  // The first entry of each list is the page's current layout (checked against a page report, 2026-11-20);
+  // the rest are older layouts.
   var SELECTORS = {
-    title: ['[data-testid="jobsearch-JobInfoHeader-title"]', 'h1.jobsearch-JobInfoHeader-title', '[data-testid*="JobInfoHeader-title"]', 'h1'],
+    title: ['[data-testid="vj-job-title"]', '[data-testid="jobsearch-JobInfoHeader-title"]', 'h1.jobsearch-JobInfoHeader-title', '[data-testid*="JobInfoHeader-title"]', 'h1'],
     company: ['[data-testid="inlineHeader-companyName"]', '[data-testid*="companyName"]', '[data-company-name="true"]', 'a[href*="/cmp/"]'],
     location: ['[data-testid="inlineHeader-companyLocation"]', '[data-testid="job-location"]', '[data-testid*="companyLocation"]'],
-    description: ['#jobDescriptionText', '[id*="jobDescription"]', '[data-testid*="jobDescription"]', '.jobsearch-JobComponent-description', '[class*="JobComponent-description"]']
+    description: ['[data-testid="viewjob-job-content"]', '#jobDescriptionText', '[id*="jobDescription"]', '[data-testid*="jobDescription"]', '.jobsearch-JobComponent-description', '[class*="JobComponent-description"]']
   }
+  // The current layout puts company, rating and place in one element: "Acme Ltd · 4.0 Dubai".
+  var COMPANY_BLOCK = '[data-testid="company-info-metadata"]'
+  // Link texts that are page furniture, not a company name (the header has a "Company reviews" link).
+  var NOT_A_COMPANY = /^(?:company reviews|reviews|salaries|find salaries|companies)$/i
+  // Text of the "report this job" button, which sits at the end of the job content.
+  var TRAILING_NOISE = /\s*Is there a problem with this job\?\s*$/i
 
   function clean(value, max) {
     return String(value == null ? '' : value).replace(HIDDEN, '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -95,16 +103,33 @@
     return String((el && (el.innerText || el.textContent)) || '').trim()
   }
 
-  /** The first non-empty text among the elements the selectors match, in selector order. */
-  function firstText(doc, selectors) {
+  /** The first non-empty text among the elements the selectors match, in selector order (skipping any `reject` matches). */
+  function firstText(doc, selectors, reject) {
     for (var i = 0; i < selectors.length; i++) {
       var els = all(doc, selectors[i])
       for (var j = 0; j < els.length; j++) {
         var value = textOf(els[j])
-        if (value) return value
+        if (value && !(reject && reject.test(clean(value, FIELD_MAX)))) return value
       }
     }
     return ''
+  }
+
+  /** "Acme Ltd · 4.0 Dubai" (or the same on separate lines) -> { company: 'Acme Ltd', location: 'Dubai' }. */
+  function companyBlock(doc) {
+    var segments = textOf(all(doc, COMPANY_BLOCK)[0])
+      .split(/[·\n]+/)
+      .map(function (s) { return clean(s, FIELD_MAX) })
+      .filter(Boolean)
+    // A bare rating ("4.0", "4 out of 5"), or text that starts with one ("4.0 Dubai"). "3M" is not a rating.
+    var rating = /^(?:\d(?:[.,]\d)?(?:\s*out of 5)?$|\d[.,]\d(?:\s|$))/i
+    var company = segments[0] && !rating.test(segments[0]) && !NOT_A_COMPANY.test(segments[0]) ? segments[0] : ''
+    var place = ''
+    for (var i = segments.length - 1; i > 0 && !place; i--) {
+      var s = segments[i].replace(/^\d(?:[.,]\d)?(?:\s*out of 5)?\s*/i, '').trim()
+      if (s && s !== company) place = s
+    }
+    return { company: company, location: place }
   }
 
   /** The longest text among everything the selectors match: a short preview never beats the full text. */
@@ -197,11 +222,12 @@
     if (!title && data && data.title) { title = data.title; from.title = 'data' }
     if (!title && fromTab.title) { title = fromTab.title; from.title = 'tab' }
 
-    var company = clean(firstText(doc, SELECTORS.company), FIELD_MAX)
+    var block = companyBlock(doc)
+    var company = block.company || clean(firstText(doc, SELECTORS.company, NOT_A_COMPANY), FIELD_MAX)
     from.company = company ? 'page' : ''
     if (!company && data && data.company) { company = data.company; from.company = 'data' }
 
-    var where = clean(firstText(doc, SELECTORS.location), FIELD_MAX)
+    var where = clean(firstText(doc, SELECTORS.location), FIELD_MAX) || block.location
     from.location = where ? 'page' : ''
     if (!where && data && data.location) { where = data.location; from.location = 'data' }
     if (!where && fromTab.location) { where = fromTab.location; from.location = 'tab' }
@@ -210,7 +236,7 @@
     var description = cleanDescription(selection)
     from.description = 'selection'
     if (description.length < MIN_DESCRIPTION) {
-      var fromPage = cleanDescription(longestText(doc, SELECTORS.description))
+      var fromPage = cleanDescription(longestText(doc, SELECTORS.description).replace(TRAILING_NOISE, ''))
       var fromData = data ? data.description : ''
       description = fromData.length > fromPage.length ? fromData : fromPage
       from.description = fromData.length > fromPage.length ? 'data' : 'page'
@@ -235,8 +261,8 @@
     lines.push('iframes: ' + frames.length + (frames.length ? ' (' + frames.slice(0, 6).join(', ') + ')' : ''))
     lines.push('structured job data: ' + (structured(doc) ? 'JobPosting found' : 'none'))
     lines.push('selector hits: ' + ['title', 'company', 'location', 'description'].map(function (k) {
-      return k + '=' + (k === 'description' ? longestText(doc, SELECTORS[k]).length : firstText(doc, SELECTORS[k]).length)
-    }).join(' '))
+      return k + '=' + (k === 'description' ? longestText(doc, SELECTORS[k]).length : firstText(doc, SELECTORS[k], k === 'company' ? NOT_A_COMPANY : undefined).length)
+    }).join(' ') + ' companyBlock=' + textOf(all(doc, COMPANY_BLOCK)[0]).length)
     var els = all(doc, '[data-testid], [id]')
     var shown = 0
     for (var i = 0; i < els.length && shown < 80; i++) {
