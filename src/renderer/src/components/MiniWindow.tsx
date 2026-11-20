@@ -48,6 +48,8 @@ export function MiniWindow(p: MiniWindowProps): ReactElement {
   const [working, setWorking] = useState(false)
   const name = APP_NAME
   const job = p.job
+  // Stop was pressed but the stopped run has not ended yet: a note sent now would find the engine busy.
+  const stopping = screen === 'feedback' && job?.phase === 'running'
 
   const jobLine = (
     <div className="mini__job">
@@ -169,7 +171,7 @@ export function MiniWindow(p: MiniWindowProps): ReactElement {
             <button
               type="button"
               className="sl-btn sl-btn--primary mini__grow"
-              disabled={!note.trim() || working}
+              disabled={!note.trim() || working || stopping}
               onClick={() => {
                 setWorking(true)
                 void p.onSend(note.trim()).then((r) => {
@@ -179,7 +181,7 @@ export function MiniWindow(p: MiniWindowProps): ReactElement {
                 })
               }}
             >
-              {t('mini.send')}
+              {stopping ? t('mini.stopping') : t('mini.send')}
             </button>
           </div>
         </>

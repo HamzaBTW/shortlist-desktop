@@ -231,6 +231,7 @@
     "wrongNote": "Tell {{name}} what to fix. Send continues the same check with your note.",
     "noteLabel": "Your note",
     "cancel": "Cancel",
+    "stopping": "Stopping…",
     "send": "Send",
     "noSession": "This check can't be continued. Cancel to start again.",
     "fitLabel": "Fit check",
