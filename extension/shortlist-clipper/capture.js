@@ -145,6 +145,34 @@
     return best
   }
 
+  var HEADING_SELECTOR = '[data-testid="vj-job-description-heading"], h1, h2, h3, h4, h5, h6, [role="heading"]'
+  var HEADING_TEXT = /^(?:full )?job description$/i
+  // Text that only the page frame has. If the "description" contains it, the whole page was taken.
+  var PAGE_FRAME = /skip to main content/i
+
+  /**
+   * Fallback that does not depend on test ids: the page's own "Full job description" heading, and the
+   * nearest enclosing block (at most five levels up) that holds a real amount of text after it.
+   */
+  function byHeading(doc) {
+    var heads = all(doc, HEADING_SELECTOR)
+    for (var i = 0; i < heads.length; i++) {
+      var own = textOf(heads[i])
+      if (!HEADING_TEXT.test(clean(own, 60))) continue
+      var node = heads[i].parentElement
+      for (var depth = 0; node && depth < 5; depth++, node = node.parentElement) {
+        var text = textOf(node)
+        if (text.length - own.length >= MIN_DESCRIPTION) return text
+      }
+    }
+    return ''
+  }
+
+  /** Dashes and case ignored, so "A – B" in the page and "A - B" in the tab title compare equal. */
+  function plain(value) {
+    return clean(value, 400).replace(/[–—]/g, '-').toLowerCase()
+  }
+
   function htmlToText(html) {
     return String(html == null ? '' : html)
       .replace(/<\s*br\s*\/?>/gi, '\n')
@@ -221,9 +249,13 @@
     from.title = title ? 'page' : ''
     if (!title && data && data.title) { title = data.title; from.title = 'data' }
     if (!title && fromTab.title) { title = fromTab.title; from.title = 'tab' }
+    // The tab title is the steadiest thing on the page. A page element that the tab title does not
+    // contain (a "Jobs" heading, a list header) is not this job's title.
+    if (from.title === 'page' && fromTab.location && plain(doc.title).indexOf(plain(title)) < 0) { title = fromTab.title; from.title = 'tab' }
 
     var block = companyBlock(doc)
     var company = block.company || clean(firstText(doc, SELECTORS.company, NOT_A_COMPANY), FIELD_MAX)
+    if (company && plain(company) === plain(title)) company = ''
     from.company = company ? 'page' : ''
     if (!company && data && data.company) { company = data.company; from.company = 'data' }
 
@@ -237,6 +269,9 @@
     from.description = 'selection'
     if (description.length < MIN_DESCRIPTION) {
       var fromPage = cleanDescription(longestText(doc, SELECTORS.description).replace(TRAILING_NOISE, ''))
+      if (fromPage.length < MIN_DESCRIPTION) fromPage = cleanDescription(byHeading(doc).replace(TRAILING_NOISE, ''))
+      // Never copy the page frame: it means the block taken was the whole page.
+      if (PAGE_FRAME.test(fromPage)) fromPage = ''
       var fromData = data ? data.description : ''
       description = fromData.length > fromPage.length ? fromData : fromPage
       from.description = fromData.length > fromPage.length ? 'data' : 'page'
@@ -263,6 +298,7 @@
     lines.push('selector hits: ' + ['title', 'company', 'location', 'description'].map(function (k) {
       return k + '=' + (k === 'description' ? longestText(doc, SELECTORS[k]).length : firstText(doc, SELECTORS[k], k === 'company' ? NOT_A_COMPANY : undefined).length)
     }).join(' ') + ' companyBlock=' + textOf(all(doc, COMPANY_BLOCK)[0]).length)
+    lines.push('description by heading: ' + byHeading(doc).length)
     var els = all(doc, '[data-testid], [id]')
     var shown = 0
     for (var i = 0; i < els.length && shown < 80; i++) {

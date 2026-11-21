@@ -227,6 +227,43 @@ test('a rating alone is not a company, and the place is not repeated as the comp
   assert.equal(r.summary.company, '')
 })
 
+/** A node with a parent, so the heading fallback can walk up. */
+function node(text: string, parent: unknown = null, attrs: Record<string, string> = {}) {
+  return { ...el(text, attrs), parentElement: parent }
+}
+const HEADINGS = '[data-testid="vj-job-description-heading"], h1, h2, h3, h4, h5, h6, [role="heading"]'
+
+test('with new test ids the heading "Full job description" still finds the job content', () => {
+  const outer = node(`Search\nFull job description\n${DESCRIPTION}`)
+  const inner = node(`Full job description\n${DESCRIPTION}`, outer)
+  const heading = node('Full job description', inner, { tag: 'H4' })
+  const doc = page({ '[data-testid="vj-job-title"]': 'AI Engineer' }, 'AI Engineer - Dubai - Indeed.com', { [HEADINGS]: [heading] })
+  const r = capture.readPage(doc, LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.from.description, 'page')
+  assert.ok(r.clip.includes(DESCRIPTION))
+  assert.ok(!r.clip.includes('Search\n'), 'stops at the nearest block with enough text')
+})
+
+test('a block that is the whole page is never copied as the description', () => {
+  const whole = `Skip to main content\nHome Company reviews\n${DESCRIPTION}`
+  assert.deepEqual(capture.readPage(page({ '[data-testid="viewjob-job-content"]': whole }, 'AI Intern - Dubai - Indeed.com'), LOC, ''), { ok: false, reason: 'noDescription' })
+})
+
+test('a page heading that the tab title does not contain is not taken as the job title', () => {
+  const doc = page({ ...NEW_LAYOUT, '[data-testid="vj-job-title"]': 'Recommended jobs' }, NEW_TITLE)
+  const r = capture.readPage(doc, LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.from.title, 'tab')
+  assert.equal(r.summary.title, 'AI Engineer - Generative AI and Automation')
+})
+
+test('a company that repeats the title is dropped', () => {
+  const r = capture.readPage(page({ ...NEW_LAYOUT, '[data-testid="company-info-metadata"]': 'AI Engineer – Generative AI and Automation · Dubai' }, NEW_TITLE), LOC, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.company, '')
+})
+
 test('the page report holds structure and lengths, not the posting or the address query', () => {
   const many = {
     iframe: [el('', { id: 'vjs-container-iframe', tag: 'IFRAME' })],
