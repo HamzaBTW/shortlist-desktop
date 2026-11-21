@@ -218,6 +218,8 @@
     "yes": "Yes, check it",
     "later": "Store it for later",
     "busy": "{{name}} is busy with another job. It runs one at a time. Wait for it to finish, or store this one for later.",
+    "starting": "Getting ready…",
+    "startingNote": "{{name}} is checking your AI engine and your folder. This takes a moment. You can store the job for later now.",
     "notReady": "The AI engine or your folder isn't ready yet. Store this job for later, or open Settings in {{name}}.",
     "stored": "Stored",
     "storedTitle": "Saved on your board",

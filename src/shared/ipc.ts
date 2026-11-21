@@ -108,13 +108,16 @@ export const Channels = {
   picksSet: 'picks:set',
   openLink: 'link:open',
   clipRead: 'clip:read',
+  handoffTake: 'handoff:take',
   clipperReveal: 'clipper:reveal',
   windowMode: 'window:mode',
   documentsFor: 'documents:for',
   documentsOpen: 'documents:open',
   outcomeRecord: 'outcome:record',
   /** Main -> screens: progress of the current run. */
-  runEvent: 'run:event'
+  runEvent: 'run:event',
+  /** Main -> screens: a job was handed over by the browser button's helper; ask for it with handoffTake. */
+  handoffNew: 'handoff:new'
 } as const
 
 export type ExportResult = { ok: true; path: string } | { ok: false; reason: 'cancelled' | 'badInput' | 'failed' }
@@ -193,6 +196,13 @@ export interface ShortlistApi {
    * reaches the screens.
    */
   readClip(): Promise<ClipOffer | null>
+  /**
+   * The job the browser button's helper handed over (the newest one, once), or null. Only a valid clip
+   * ever comes through, exactly as for readClip.
+   */
+  takeHandoff(): Promise<ClipOffer | null>
+  /** Called when a job was handed over; returns a function that stops listening. */
+  onHandoff(listener: () => void): () => void
   /**
    * Makes the window small and always on top ("mini"), or puts it back as it was ("full"). Used by the
    * compact window that opens when a job is copied with the browser button.

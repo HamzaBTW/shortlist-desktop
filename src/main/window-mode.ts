@@ -5,7 +5,8 @@ import { MINI_SIZE, type WindowMode } from '../shared/mini'
 // screens follow stay in one place. It sits in the corner of the screen the window is on.
 let saved: { bounds: Rectangle; min: [number, number]; maximized: boolean } | null = null
 
-export function applyWindowMode(win: BrowserWindow | null, mode: WindowMode): boolean {
+/** show: false makes the window small without showing it (it is shown later, when its first screen is ready). */
+export function applyWindowMode(win: BrowserWindow | null, mode: WindowMode, opts: { show?: boolean } = {}): boolean {
   if (!win || win.isDestroyed()) return false
   if (mode === 'mini') {
     if (!saved) saved = { bounds: win.getBounds(), min: win.getMinimumSize() as [number, number], maximized: win.isMaximized() }
@@ -22,7 +23,7 @@ export function applyWindowMode(win: BrowserWindow | null, mode: WindowMode): bo
     })
     win.setAlwaysOnTop(true, 'floating')
     if (win.isMinimized()) win.restore()
-    win.showInactive()
+    if (opts.show !== false) win.showInactive()
     return true
   }
   win.setAlwaysOnTop(false)

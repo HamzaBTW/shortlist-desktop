@@ -321,6 +321,31 @@ export function App() {
     void window.shortlist.setWindowMode(miniOpen ? 'mini' : 'full')
   }, [miniOpen])
 
+  // A job handed over by the browser button's helper (even while the app was closed). It waits until the
+  // first-run state is known; then it opens the small window, like a copied job does. If it cannot (the
+  // setup wizard is open, the small window is off in Settings, or the small window is busy with another
+  // job) the window is put back as it was; the job is still on the clipboard for Add a job.
+  const [handoff, setHandoff] = useState<ClipOffer | null>(null)
+  useEffect(() => {
+    const take = (): void => {
+      void window.shortlist.takeHandoff().then((o) => {
+        if (o) setHandoff(o)
+      })
+    }
+    take()
+    return window.shortlist.onHandoff(take)
+  }, [])
+  useEffect(() => {
+    if (!handoff || wizard === null) return
+    setHandoff(null)
+    if (wizard || !settings.autoStartClip || miniBusy) {
+      if (!miniOpen) void window.shortlist.setWindowMode('full')
+      return
+    }
+    handledClip.current = handoff.input
+    setMini({ offer: handoff, jobId: null, feedback: false, stored: false, problem: null })
+  }, [handoff, wizard, settings.autoStartClip, miniBusy, miniOpen])
+
   const reply = async (job: Job, text: string): Promise<string | null> => {
     if (!job.sessionId) return t('run.refused.badInput')
     const rows = (await reloadTracker()).rows
@@ -661,6 +686,7 @@ export function App() {
           problem={mini.problem}
           busyElsewhere={jobs.some((j) => j.phase === 'running' && j.id !== mini.jobId)}
           ready={readyForClip}
+          preparing={!readyForClip && (!workspaceLoaded || !engine || engine.state === 'checking')}
           onYes={() => void miniYes()}
           onLater={miniStore}
           onStop={() => {

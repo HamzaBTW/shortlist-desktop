@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron'
 import { safeWebLink } from './links'
 import { readClipOffer, revealClipper } from './clip'
+import { takePending } from './handoff'
 import { APP_NAME } from '../shared/app-info'
 import { Channels, type AppInfo, type Settings } from '../shared/ipc'
 import { isAppUrl } from './security'
@@ -140,6 +141,7 @@ export function registerIpc(): void {
     return true
   })
   handle(Channels.clipRead, () => readClipOffer())
+  handle(Channels.handoffTake, () => takePending())
   handle(Channels.clipperReveal, () => revealClipper())
   handle(Channels.windowMode, (event, raw) => {
     const mode = cleanWindowMode(raw)

@@ -39,6 +39,14 @@ const api: ShortlistApi = {
   setPick: (key, pick) => ipcRenderer.invoke(Channels.picksSet, { key, pick }),
   openLink: (url) => ipcRenderer.invoke(Channels.openLink, url),
   readClip: () => ipcRenderer.invoke(Channels.clipRead),
+  takeHandoff: () => ipcRenderer.invoke(Channels.handoffTake),
+  onHandoff: (listener) => {
+    const wrapped = (): void => listener()
+    ipcRenderer.on(Channels.handoffNew, wrapped)
+    return () => {
+      ipcRenderer.removeListener(Channels.handoffNew, wrapped)
+    }
+  },
   setWindowMode: (mode) => ipcRenderer.invoke(Channels.windowMode, mode),
   revealClipper: () => ipcRenderer.invoke(Channels.clipperReveal),
   documentsFor: (request) => ipcRenderer.invoke(Channels.documentsFor, request),

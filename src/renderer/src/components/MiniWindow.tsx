@@ -23,6 +23,8 @@ interface MiniWindowProps {
   problem: string | null
   /** The folder and the AI engine are ready to run. */
   ready: boolean
+  /** Not ready yet, but still being checked (the app has just started). */
+  preparing: boolean
   onYes: () => void
   onLater: () => void
   onStop: () => void
@@ -71,13 +73,14 @@ export function MiniWindow(p: MiniWindowProps): ReactElement {
           <span className="sl-t-label">{t('mini.copiedFrom')}</span>
           {jobLine}
           {screen === 'busy' && <p className="notice">{t('mini.busy', { name })}</p>}
-          {screen === 'offer' && !p.ready && <p className="notice">{t('mini.notReady', { name })}</p>}
+          {screen === 'offer' && !p.ready && !p.preparing && <p className="notice">{t('mini.notReady', { name })}</p>}
           {p.problem && (
             <p role="alert" className="notice">
               {p.problem}
             </p>
           )}
-          <h1 className="mini__h">{t('mini.offer')}</h1>
+          <h1 className="mini__h">{screen === 'offer' && p.preparing ? t('mini.starting') : t('mini.offer')}</h1>
+          {screen === 'offer' && p.preparing && <p className="sl-t-sm">{t('mini.startingNote', { name })}</p>}
           {screen === 'offer' && p.ready && <p className="sl-t-sm">{t('mini.offerNote', { name })}</p>}
           <div className="mini__spacer" />
           <div className="mini__foot">
