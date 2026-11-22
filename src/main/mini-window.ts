@@ -29,6 +29,10 @@ export function allowMiniWindow(main: WebContents): void {
         title: APP_NAME,
         icon,
         alwaysOnTop: true,
+        // No taskbar button of its own: the app's icon always means the main window, and this one stays on top.
+        // It cannot be minimized, so it can never be lost without a button to bring it back.
+        skipTaskbar: true,
+        minimizable: false,
         autoHideMenuBar: true,
         backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f0e0d' : '#f5efe6',
         webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: false }
