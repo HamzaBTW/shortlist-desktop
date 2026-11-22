@@ -23,8 +23,7 @@ import { cleanRequest, recordOutcome } from './outcome-record'
 import { Store } from './store'
 import { readTracker } from './tracker'
 import { emptySearch, readSeen } from './seen'
-import { cleanWindowMode } from '../shared/mini'
-import { applyWindowMode } from './window-mode'
+import { showMain } from './windows'
 import path from 'node:path'
 
 /** Only the app's own screens may call in; anything else is refused. */
@@ -143,10 +142,7 @@ export function registerIpc(): void {
   handle(Channels.clipRead, () => readClipOffer())
   handle(Channels.handoffTake, () => takePending())
   handle(Channels.clipperReveal, () => revealClipper())
-  handle(Channels.windowMode, (event, raw) => {
-    const mode = cleanWindowMode(raw)
-    return mode ? applyWindowMode(BrowserWindow.fromWebContents(event.sender), mode) : false
-  })
+  handle(Channels.windowShowMain, () => showMain())
   handle(Channels.outcomeRecord, async (_event, raw) => {
     const ws = workspacePath()
     const req = cleanRequest(raw)

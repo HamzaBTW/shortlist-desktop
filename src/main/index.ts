@@ -12,7 +12,8 @@ import { registerSchemePrivileges, serveRenderer } from './protocol'
 import { APP_ORIGIN, DEV_SERVER_URL, guardWebContents, hardenSession } from './security'
 import { loadSettings } from './settings'
 import { handoffAddress, setPending, startHandoffServer, type HandoffServer } from './handoff'
-import { applyWindowMode } from './window-mode'
+import { allowMiniWindow, closeMiniWindow } from './mini-window'
+import { getMainWindow, holdMainBack, setMainWindow, showMain, showWhenReady } from './windows'
 
 app.setName(APP_NAME)
 app.enableSandbox()
@@ -24,28 +25,20 @@ if (!gotLock) {
   app.quit()
 }
 
-let mainWindow: BrowserWindow | null = null
-/** The window was made small before it was shown, because a job was handed over while it started. */
-let startedSmall = false
 let handoffServer: HandoffServer | null = null
 
 /**
  * The browser button's helper passes a job over a local pipe (see handoff.ts). The newest job waits for
- * the screens; if the window is not showing yet it is made small first, so a cold start does not flash
- * the full window before shrinking it. With the small window switched off in Settings, the job is only
- * waiting on the clipboard (the button always copies it too) and the window just comes forward.
+ * the screens, which open the small second window for it. If the main window has not appeared yet it is
+ * held back, so a cold start shows only the small window. With the small window switched off in Settings
+ * the job is only waiting on the clipboard (the button always copies it too) and the main window comes forward.
  */
 function onHandoff(offer: ClipOffer): void {
   setPending(offer)
-  const win = mainWindow
-  if (!win || win.isDestroyed()) return
-  if (!loadSettings().autoStartClip) {
-    if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
-  } else if (!win.isVisible()) {
-    startedSmall = applyWindowMode(win, 'mini', { show: false })
-  }
+  const win = getMainWindow()
+  if (!win) return
+  if (!loadSettings().autoStartClip) showMain()
+  else holdMainBack()
   win.webContents.send(Channels.handoffNew)
 }
 
@@ -63,7 +56,7 @@ async function startHandoff(): Promise<void> {
 }
 
 function createWindow(): void {
-  mainWindow = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1024,
@@ -81,26 +74,25 @@ function createWindow(): void {
       nodeIntegration: false,
       webviewTag: false,
       navigateOnDragDrop: false,
-      spellcheck: false
+      spellcheck: false,
+      // The small window is drawn by this window's screens, so they must keep running while it is hidden.
+      backgroundThrottling: false
     }
   })
+  setMainWindow(win)
+  allowMiniWindow(win.webContents)
 
-  mainWindow.once('ready-to-show', () => {
-    if (startedSmall) mainWindow?.showInactive()
-    else mainWindow?.show()
-  })
-  mainWindow.on('closed', () => {
-    mainWindow = null
-    startedSmall = false
+  win.once('ready-to-show', showWhenReady)
+  win.on('closed', () => {
+    closeMiniWindow()
+    setMainWindow(null)
   })
 
-  void mainWindow.loadURL(DEV_SERVER_URL ?? `${APP_ORIGIN}/index.html`)
+  void win.loadURL(DEV_SERVER_URL ?? `${APP_ORIGIN}/index.html`)
 }
 
 app.on('second-instance', () => {
-  if (!mainWindow) return
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.focus()
+  showMain()
 })
 
 app.whenReady().then(() => {

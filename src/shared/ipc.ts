@@ -110,7 +110,7 @@ export const Channels = {
   clipRead: 'clip:read',
   handoffTake: 'handoff:take',
   clipperReveal: 'clipper:reveal',
-  windowMode: 'window:mode',
+  windowShowMain: 'window:showMain',
   documentsFor: 'documents:for',
   documentsOpen: 'documents:open',
   outcomeRecord: 'outcome:record',
@@ -203,11 +203,8 @@ export interface ShortlistApi {
   takeHandoff(): Promise<ClipOffer | null>
   /** Called when a job was handed over; returns a function that stops listening. */
   onHandoff(listener: () => void): () => void
-  /**
-   * Makes the window small and always on top ("mini"), or puts it back as it was ("full"). Used by the
-   * compact window that opens when a job is copied with the browser button.
-   */
-  setWindowMode(mode: 'mini' | 'full'): Promise<boolean>
+  /** Brings the main window forward (it may be hidden: the small window can be the only one showing). */
+  showMainWindow(): Promise<boolean>
   /** Shows the browser button's folder (the extension to load in the browser). false if it is missing. */
   revealClipper(): Promise<boolean>
   /** The PDFs a job drafted (recorded ones, else matched by company and role). Read-only. */

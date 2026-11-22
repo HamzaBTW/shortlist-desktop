@@ -1,16 +1,29 @@
-// The compact "mini" window: which screen it shows, and the window modes the main process accepts.
+// The compact "mini" window: which screen it shows, and where it sits.
 // Pure functions; the screens and the main process both use them.
 
-export const WINDOW_MODES = ['mini', 'full'] as const
-export type WindowMode = (typeof WINDOW_MODES)[number]
-
-/** Only the two known modes are accepted; anything else is refused. */
-export function cleanWindowMode(raw: unknown): WindowMode | null {
-  return typeof raw === 'string' && (WINDOW_MODES as readonly string[]).includes(raw) ? (raw as WindowMode) : null
-}
+/**
+ * The compact window is a second window of the app, opened by the main screens with window.open under this
+ * name. The main process allows exactly this one request (see main/mini-window.ts); the screens draw into
+ * it, so the main window stays free and both always show the same jobs and runs.
+ */
+export const MINI_FRAME = 'shortlist-mini'
 
 /** Size of the compact window, in pixels. */
 export const MINI_SIZE = { width: 400, height: 560, minWidth: 360, minHeight: 420 } as const
+
+export interface Area {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** Where the compact window goes: the bottom-right corner of the given work area, with a small gap. */
+export function miniBounds(area: Area, gap = 16): Area {
+  const height = Math.max(Math.min(MINI_SIZE.height, area.height - 2 * gap), 1)
+  const width = Math.max(Math.min(MINI_SIZE.width, area.width - 2 * gap), 1)
+  return { width, height, x: area.x + area.width - width - gap, y: area.y + area.height - height - gap }
+}
 
 export type MiniScreen =
   /** Step 1: "Do you want to see if this job is good?" */

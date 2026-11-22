@@ -47,7 +47,7 @@ const api: ShortlistApi = {
       ipcRenderer.removeListener(Channels.handoffNew, wrapped)
     }
   },
-  setWindowMode: (mode) => ipcRenderer.invoke(Channels.windowMode, mode),
+  showMainWindow: () => ipcRenderer.invoke(Channels.windowShowMain),
   revealClipper: () => ipcRenderer.invoke(Channels.clipperReveal),
   documentsFor: (request) => ipcRenderer.invoke(Channels.documentsFor, request),
   openDocument: (path, reveal) => ipcRenderer.invoke(Channels.documentsOpen, { path, reveal }),

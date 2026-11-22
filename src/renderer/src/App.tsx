@@ -10,6 +10,7 @@ import { columnFor, type TrackerData, type TrackerRow } from '../../shared/track
 import { readyToStart, shouldAutoStart, type ClipOffer } from '../../shared/clip'
 import { AddJobDialog } from './components/AddJobDialog'
 import { Launch } from './components/Launch'
+import { MiniHost } from './components/MiniHost'
 import { MiniWindow } from './components/MiniWindow'
 import { StatusDialog, type StatusTarget } from './components/StatusDialog'
 import { outcomeRequest, type OutcomeChoice } from './outcome'
@@ -315,16 +316,13 @@ export function App() {
     }
   }, [])
 
-  // The window is small and on top only while the compact window is open.
-  const miniOpen = mini !== null && wizard === false
-  useEffect(() => {
-    void window.shortlist.setWindowMode(miniOpen ? 'mini' : 'full')
-  }, [miniOpen])
+  // The compact window is a second window; the main window stays as it is, free to use.
+  const miniOpen = mini !== null
 
   // A job handed over by the browser button's helper (even while the app was closed). It waits until the
   // first-run state is known; then it opens the small window, like a copied job does. If it cannot (the
   // setup wizard is open, the small window is off in Settings, or the small window is busy with another
-  // job) the window is put back as it was; the job is still on the clipboard for Add a job.
+  // job) the main window is brought forward; the job is still on the clipboard for Add a job.
   const [handoff, setHandoff] = useState<ClipOffer | null>(null)
   useEffect(() => {
     const take = (): void => {
@@ -339,7 +337,7 @@ export function App() {
     if (!handoff || wizard === null) return
     setHandoff(null)
     if (wizard || !settings.autoStartClip || miniBusy) {
-      if (!miniOpen) void window.shortlist.setWindowMode('full')
+      if (!miniOpen) void window.shortlist.showMainWindow()
       return
     }
     handledClip.current = handoff.input
@@ -675,10 +673,10 @@ export function App() {
     } else setView(then === 'settings' ? 'settings' : 'home')
   }
 
-  if (mini && wizard === false) {
-    return (
-      <div className="app app--mini">
-        <MiniWindow
+  // The compact window's content, drawn into its own window (see MiniHost).
+  const miniWindow = mini ? (
+    <div className="app app--mini">
+      <MiniWindow
           offer={mini.offer}
           job={miniJobNow}
           stored={mini.stored}
@@ -703,13 +701,18 @@ export function App() {
           onClose={() => setMini(null)}
           onOpenApp={() => {
             if (mini.jobId) setView({ job: mini.jobId })
+            void window.shortlist.showMainWindow()
             setMini(null)
           }}
           onStartAgain={miniReset}
         />
-      </div>
-    )
-  }
+    </div>
+  ) : null
+  const miniHost = (
+    <MiniHost open={miniOpen} onClosed={() => setMini(null)}>
+      {miniWindow}
+    </MiniHost>
+  )
 
   if (wizard) {
     return (
@@ -731,6 +734,7 @@ export function App() {
           onFinish={finishWizard}
         />
         <Launch ready={workspaceLoaded} />
+        {miniHost}
       </div>
     )
   }
@@ -758,6 +762,7 @@ export function App() {
       <Launch ready={workspaceLoaded} />
       <AddJobDialog open={adding} onClose={() => setAdding(false)} onSubmit={addJob} handled={handledClip} />
       <StatusDialog target={updating} onClose={() => setUpdating(null)} onSubmit={recordStatus} />
+      {miniHost}
     </div>
   )
 }
