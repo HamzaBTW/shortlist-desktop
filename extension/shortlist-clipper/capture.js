@@ -272,9 +272,81 @@
     }
   }
 
+  // linkedin.com and its subdomains (www.linkedin.com).
+  var LINKEDIN_HOST = /^(?:[a-z0-9-]+\.)*linkedin\.com$/i
+  var LINKEDIN_ABOUT = '[id^="JobDetails_AboutTheJob_"]'
+
+  /** The open job's number: ?currentJobId=... on the search view, /jobs/view/<id> on the job's own page. */
+  function linkedInJobId(href) {
+    try {
+      var url = new URL(String(href))
+      var id = url.searchParams.get('currentJobId')
+      if (id && /^[0-9]{5,15}$/.test(id)) return id
+      var m = /\/jobs\/view\/(?:[^/?#]*-)?([0-9]{5,15})(?:[/?#]|$)/.exec(url.pathname)
+      return m ? m[1] : ''
+    } catch (e) {
+      return ''
+    }
+  }
+
+  /** "(5) Job title | Company | LinkedIn" -> { title, company }; null for any other form of tab title. */
+  function parseLinkedInTitle(raw) {
+    var parts = clean(raw, 400).replace(/^\(\d+\)\s*/, '').split(/\s+\|\s+/)
+    if (parts.length < 3 || !/^linkedin$/i.test(parts[parts.length - 1])) return null
+    return { title: parts.slice(0, -2).join(' | '), company: parts[parts.length - 2] }
+  }
+
+  /**
+   * LinkedIn's open job: the description block the page labels "JobDetails_AboutTheJob_<id>" (matched to the job
+   * number in the address), and the job and company from the tab title. Returns null when this is not that layout,
+   * so the generic reader can try. Checked against a page report, 2026-11-23.
+   */
+  function readLinkedIn(doc, loc, selection, data) {
+    var id = linkedInJobId(loc.href)
+    var from = {}
+    var description = cleanDescription(selection)
+    from.description = 'selection'
+    if (description.length < MIN_DESCRIPTION) {
+      var blocks = all(doc, LINKEDIN_ABOUT).filter(function (el) {
+        return id ? String(el.id || '').slice(-id.length) === id : true
+      })
+      // Without a job number in the address, only a single block is unambiguous.
+      if (!id && blocks.length !== 1) return null
+      if (!blocks.length) return null
+      description = cleanDescription(
+        textOf(blocks[0])
+          .replace(/^\s*About the job\s*/i, '')
+          .replace(/\s*(?:…|\.\.\.)\s*more\s*$/i, '')
+          .replace(/\s*Show less\s*$/i, '')
+      )
+      from.description = 'page'
+    }
+    if (description.length < MIN_DESCRIPTION) return null
+    if (looksCut(description)) return { ok: false, reason: 'truncated' }
+
+    var tab = parseLinkedInTitle(doc.title)
+    var title = data && data.title
+    from.title = title ? 'data' : ''
+    if (!title && tab) { title = tab.title; from.title = 'tab' }
+    if (!title) { title = clean(firstText(doc, ['h1']), FIELD_MAX); from.title = title ? 'page' : '' }
+    if (!title) return { ok: false, reason: 'noTitle' }
+    var company = data && data.company
+    from.company = company ? 'data' : ''
+    if (!company && tab && tab.company) { company = tab.company; from.company = 'tab' }
+    var where = data && data.location
+    from.location = where ? 'data' : ''
+    var link = id ? 'https://www.linkedin.com/jobs/view/' + id + '/' : genericLink(loc.href)
+    var clip = buildClip({ title: clean(title, FIELD_MAX), company: clean(company, FIELD_MAX), location: where || '', link: link, description: description })
+    return { ok: true, clip: clip, summary: { title: clean(title, FIELD_MAX), company: clean(company, FIELD_MAX), location: where || '', chars: description.length, from: from } }
+  }
+
   /** A job page that is not Indeed: structured data, or what the person selected. */
   function readGeneric(doc, loc, selection) {
     var list = postings(doc)
+    if (LINKEDIN_HOST.test(String(loc.hostname))) {
+      var li = readLinkedIn(doc, loc, selection, list.length === 1 ? structured(doc) : null)
+      if (li) return li
+    }
     var data = structured(doc)
     var from = {}
     var description = cleanDescription(selection)

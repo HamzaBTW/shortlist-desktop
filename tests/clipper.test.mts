@@ -482,3 +482,53 @@ test('popup: if the clipboard fails and the link does not work, it says so', asy
   assert.equal((await runPopup({ error: 'Specified native messaging host not found.' }, false)).status, "Couldn't copy to the clipboard. Click the button again.")
   assert.equal((await runPopup({ reply: { ok: true } }, false)).status, 'Sent: Data Analyst')
 })
+
+// ---- LinkedIn: the open job's block and the tab title, from a real page report (2026-11-23)
+
+const LI_ID = '4493631114'
+const LI_LOC = {
+  hostname: 'www.linkedin.com',
+  href: `https://www.linkedin.com/jobs/search-results/?currentJobId=${LI_ID}&eBP=${'x'.repeat(600)}&refId=abc%3D%3D&trackingId=def%3D%3D&keywords=Intern&origin=PREFERENCES_LANDING&geoId=106204383`
+}
+const LI_TITLE = 'AI & Technology Developer– Intern | Knight Frank MENA | LinkedIn'
+const LI_ABOUT = '[id^="JobDetails_AboutTheJob_"]'
+const liPage = (blocks: Array<{ id: string; text: string }>, title = LI_TITLE) =>
+  page({}, title, { [LI_ABOUT]: blocks.map((b) => el(b.text, { id: b.id })) })
+
+test('LinkedIn: reads the open job from its block and the tab title, and cleans the link', () => {
+  const doc = liPage([{ id: `JobDetails_AboutTheJob_${LI_ID}`, text: `About the job\n${DESCRIPTION}\n… more` }])
+  const r = capture.readPage(doc, LI_LOC, '')
+  assert.ok(r.ok)
+  assert.deepEqual([r.summary.title, r.summary.company], ['AI & Technology Developer– Intern', 'Knight Frank MENA'])
+  assert.deepEqual([r.summary.from.title, r.summary.from.company, r.summary.from.description], ['tab', 'tab', 'page'])
+  const clip = parseClip(r.clip)
+  assert.ok(clip)
+  assert.equal(clip.description, DESCRIPTION, 'the heading and the "… more" are not part of the posting')
+  assert.equal(clip.link, `https://www.linkedin.com/jobs/view/${LI_ID}/`)
+})
+
+test('LinkedIn: only the block of the open job counts, never another one', () => {
+  const other = { id: 'JobDetails_AboutTheJob_1111111111', text: `About the job\n${DESCRIPTION}` }
+  assert.deepEqual(capture.readPage(liPage([other]), LI_LOC, ''), { ok: false, reason: 'noDescription' })
+  const mine = { id: `JobDetails_AboutTheJob_${LI_ID}`, text: `About the job\n${DESCRIPTION}` }
+  assert.ok(capture.readPage(liPage([other, mine]), LI_LOC, '').ok)
+})
+
+test('LinkedIn: a notification count in the tab title is ignored, and an unknown title form falls back to the heading', () => {
+  const block = [{ id: `JobDetails_AboutTheJob_${LI_ID}`, text: `About the job\n${DESCRIPTION}` }]
+  const counted = capture.readPage(liPage(block, `(5) ${LI_TITLE}`), LI_LOC, '')
+  assert.ok(counted.ok)
+  assert.equal(counted.summary.title, 'AI & Technology Developer– Intern')
+  const odd = capture.readPage({ ...liPage(block, 'Jobs | LinkedIn'), querySelectorAll: (s: string) => (s === LI_ABOUT ? [el(block[0]!.text, { id: block[0]!.id })] : s === 'h1' ? [el('Real Title')] : []) }, LI_LOC, '')
+  assert.ok(odd.ok)
+  assert.deepEqual([odd.summary.title, odd.summary.company, odd.summary.from.title], ['Real Title', '', 'page'])
+})
+
+test('LinkedIn: a job on its own page (/jobs/view/<id>) gets the same clean link; a look-alike host is not LinkedIn', () => {
+  const block = [{ id: `JobDetails_AboutTheJob_${LI_ID}`, text: DESCRIPTION }]
+  const own = capture.readPage(liPage(block), { hostname: 'www.linkedin.com', href: `https://www.linkedin.com/jobs/view/ai-developer-intern-at-knight-frank-${LI_ID}?trk=x` }, '')
+  assert.ok(own.ok)
+  assert.equal(parseClip(own.clip)?.link, `https://www.linkedin.com/jobs/view/${LI_ID}/`)
+  const fake = capture.readPage(liPage(block), { hostname: 'linkedin.com.evil.example', href: LI_LOC.href }, '')
+  assert.deepEqual(fake, { ok: false, reason: 'noDescription' })
+})
