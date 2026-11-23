@@ -532,3 +532,12 @@ test('LinkedIn: a job on its own page (/jobs/view/<id>) gets the same clean link
   const fake = capture.readPage(liPage(block), { hostname: 'linkedin.com.evil.example', href: LI_LOC.href }, '')
   assert.deepEqual(fake, { ok: false, reason: 'noDescription' })
 })
+
+test('the page report shows repeated list items only a few times and reaches the open job after them', () => {
+  const cards = Array.from({ length: 30 }, (_, i) => el(`Software Engineer card ${i}`, { id: `job-title-${1000 + i}`, tag: 'A' }))
+  const panel = el('The open job description text', { id: 'jd-description-1000', tag: 'DIV' })
+  const doc = { title: 'Jobs', querySelector: () => null, querySelectorAll: (s: string) => (s === '[data-testid], [data-test], [id]' ? [...cards, panel] : []) }
+  const out = capture.report(doc, { hostname: 'www.example.com', pathname: '/Job/' })
+  assert.equal(out.split('\n').filter((l) => l.includes('id=job-title-')).length, 2)
+  assert.ok(out.includes('id=jd-description-1000'))
+})

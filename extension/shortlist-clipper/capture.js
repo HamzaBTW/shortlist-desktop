@@ -460,15 +460,20 @@
       return k + '=' + (k === 'description' ? longestText(doc, SELECTORS[k]).length : firstText(doc, SELECTORS[k], k === 'company' ? NOT_A_COMPANY : undefined).length)
     }).join(' ') + ' companyBlock=' + textOf(all(doc, COMPANY_BLOCK)[0]).length)
     lines.push('description by heading: ' + byHeading(doc).length)
-    var els = all(doc, '[data-testid], [id]')
+    // Repeated items (the cards of a job list) are shown a few times each, so the open job's own parts are reached.
+    var els = all(doc, '[data-testid], [data-test], [id]')
     var shown = 0
-    for (var i = 0; i < els.length && shown < 80; i++) {
+    var seen = {}
+    for (var i = 0; i < els.length && shown < 120; i++) {
       var el = els[i]
-      var testid = (el.getAttribute && el.getAttribute('data-testid')) || ''
+      var testid = (el.getAttribute && (el.getAttribute('data-testid') || el.getAttribute('data-test'))) || ''
       var id = el.id || ''
-      if (!/job|company|desc|title|location|salary|header|snippet|summary|apply/i.test(testid + ' ' + id)) continue
+      if (!/job|company|desc|title|location|salary|header|snippet|summary|apply|employer|about|detail|jd-/i.test(testid + ' ' + id)) continue
       var text = textOf(el)
       if (text.length < 15 || text.length > 30000) continue
+      var pattern = String(el.tagName || '') + ' ' + id.replace(/[0-9]+/g, '#') + ' ' + testid.replace(/[0-9]+/g, '#')
+      seen[pattern] = (seen[pattern] || 0) + 1
+      if (seen[pattern] > 2) continue
       shown++
       lines.push(
         String(el.tagName || '').toLowerCase() + ' id=' + clean(id, 40) + ' testid=' + clean(testid, 60) + ' class=' + clean(el.className, 50) + ' len=' + text.length + ' "' + clean(text, 50) + '"'
