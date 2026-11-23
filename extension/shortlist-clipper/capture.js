@@ -340,9 +340,60 @@
     return { ok: true, clip: clip, summary: { title: clean(title, FIELD_MAX), company: clean(company, FIELD_MAX), location: where || '', chars: description.length, from: from } }
   }
 
+  // glassdoor.com and its country sites (glassdoor.co.uk, glassdoor.com.au, glassdoor.ae ...).
+  var GLASSDOOR_HOST = /^(?:[a-z0-9-]+\.)*glassdoor\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/i
+  var GLASSDOOR_TITLE = 'h1[id^="jd-job-title-"]'
+  var GLASSDOOR_HEADER = '[data-test="job-details-header"]'
+  // The description block carries no id; its class name starts with the page module's name (the rest is a build hash).
+  var GLASSDOOR_DESCRIPTION = ['[data-test="jobDescriptionContent"]', '[class*="JobDetails_jobDescription"]', '[class*="jobDescriptionContent"]']
+
+  /** Glassdoor's open job: title heading, company from the header's first line, description block. null if not that layout. */
+  function readGlassdoor(doc, loc, selection, data) {
+    var heading = all(doc, GLASSDOOR_TITLE)[0]
+    var from = {}
+    var description = cleanDescription(selection)
+    from.description = 'selection'
+    if (description.length < MIN_DESCRIPTION) {
+      description = cleanDescription(
+        longestText(doc, GLASSDOOR_DESCRIPTION)
+          .replace(/\n\s*Is my resume a good match\?[\s\S]*$/i, '')
+          .replace(/\s*Show (?:more|less)\s*$/i, '')
+      )
+      from.description = 'page'
+    }
+    if (description.length < MIN_DESCRIPTION) return null
+    if (looksCut(description)) return { ok: false, reason: 'truncated' }
+
+    var title = (data && data.title) || ''
+    from.title = title ? 'data' : ''
+    if (!title && heading) { title = clean(textOf(heading), FIELD_MAX); from.title = title ? 'page' : '' }
+    if (!title) { title = clean(firstText(doc, ['h1']), FIELD_MAX); from.title = title ? 'page' : '' }
+    if (!title) return { ok: false, reason: 'noTitle' }
+
+    var company = (data && data.company) || ''
+    from.company = company ? 'data' : ''
+    if (!company) {
+      // The header starts with the employer and its rating: "Adobe\n4.0 ★\nSoftware Engineer ...".
+      var first = textOf(all(doc, GLASSDOOR_HEADER)[0]).split(/\n+/)[0]
+      company = clean(String(first || '').replace(/\s*[0-9](?:[.,][0-9])?\s*★?\s*$/, ''), FIELD_MAX)
+      if (company && plain(company) === plain(title)) company = ''
+      from.company = company ? 'page' : ''
+    }
+    var where = (data && data.location) || clean(firstText(doc, ['[data-test="location"]', '[data-test="emp-location"]']), FIELD_MAX)
+    from.location = where ? (data && data.location ? 'data' : 'page') : ''
+    var idMatch = heading && /^jd-job-title-([0-9]{6,20})$/.exec(String(heading.id || ''))
+    var link = idMatch ? 'https://www.glassdoor.com/job-listing/j?jl=' + idMatch[1] : genericLink(loc.href)
+    var clip = buildClip({ title: title, company: company, location: where, link: link, description: description })
+    return { ok: true, clip: clip, summary: { title: title, company: company, location: where, chars: description.length, from: from } }
+  }
+
   /** A job page that is not Indeed: structured data, or what the person selected. */
   function readGeneric(doc, loc, selection) {
     var list = postings(doc)
+    if (GLASSDOOR_HOST.test(String(loc.hostname))) {
+      var gd = readGlassdoor(doc, loc, selection, list.length === 1 ? structured(doc) : null)
+      if (gd) return gd
+    }
     if (LINKEDIN_HOST.test(String(loc.hostname))) {
       var li = readLinkedIn(doc, loc, selection, list.length === 1 ? structured(doc) : null)
       if (li) return li
@@ -461,14 +512,14 @@
     }).join(' ') + ' companyBlock=' + textOf(all(doc, COMPANY_BLOCK)[0]).length)
     lines.push('description by heading: ' + byHeading(doc).length)
     // Repeated items (the cards of a job list) are shown a few times each, so the open job's own parts are reached.
-    var els = all(doc, '[data-testid], [data-test], [id]')
+    var els = all(doc, '[data-testid], [data-test], [id], [class*="JobDetails"], [class*="escription"]')
     var shown = 0
     var seen = {}
     for (var i = 0; i < els.length && shown < 120; i++) {
       var el = els[i]
       var testid = (el.getAttribute && (el.getAttribute('data-testid') || el.getAttribute('data-test'))) || ''
       var id = el.id || ''
-      if (!/job|company|desc|title|location|salary|header|snippet|summary|apply|employer|about|detail|jd-/i.test(testid + ' ' + id)) continue
+      if (!/job|company|desc|title|location|salary|header|snippet|summary|apply|employer|about|detail|jd-/i.test(testid + ' ' + id + ' ' + clean(el.className, 120))) continue
       var text = textOf(el)
       if (text.length < 15 || text.length > 30000) continue
       var pattern = String(el.tagName || '') + ' ' + id.replace(/[0-9]+/g, '#') + ' ' + testid.replace(/[0-9]+/g, '#')

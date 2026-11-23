@@ -326,7 +326,7 @@ test('a company that repeats the title is dropped', () => {
 test('the page report holds structure and lengths, not the posting or the address query', () => {
   const many = {
     iframe: [el('', { id: 'vjs-container-iframe', tag: 'IFRAME' })],
-    '[data-testid], [data-test], [id]': [
+    '[data-testid], [data-test], [id], [class*="JobDetails"], [class*="escription"]': [
       el(DESCRIPTION, { id: 'jobDescriptionText', 'data-testid': 'jobsearch-JobComponent-description', class: 'jobsearch-JobComponent-description css-abc', tag: 'DIV' }),
       el('x'.repeat(10), { id: 'jobTiny' }),
       el('My private account menu text here', { id: 'accountMenu' })
@@ -536,8 +536,47 @@ test('LinkedIn: a job on its own page (/jobs/view/<id>) gets the same clean link
 test('the page report shows repeated list items only a few times and reaches the open job after them', () => {
   const cards = Array.from({ length: 30 }, (_, i) => el(`Software Engineer card ${i}`, { id: `job-title-${1000 + i}`, tag: 'A' }))
   const panel = el('The open job description text', { id: 'jd-description-1000', tag: 'DIV' })
-  const doc = { title: 'Jobs', querySelector: () => null, querySelectorAll: (s: string) => (s === '[data-testid], [data-test], [id]' ? [...cards, panel] : []) }
+  const doc = { title: 'Jobs', querySelector: () => null, querySelectorAll: (s: string) => (s === '[data-testid], [data-test], [id], [class*="JobDetails"], [class*="escription"]' ? [...cards, panel] : []) }
   const out = capture.report(doc, { hostname: 'www.example.com', pathname: '/Job/' })
   assert.equal(out.split('\n').filter((l) => l.includes('id=job-title-')).length, 2)
   assert.ok(out.includes('id=jd-description-1000'))
+})
+
+// ---- Glassdoor: the open job's heading, header and description block (page report, 2026-11-23)
+
+const GD_LOC = { hostname: 'www.glassdoor.com', href: 'https://www.glassdoor.com/Job/index.htm' }
+const GD_DESC = '[class*="JobDetails_jobDescription"]'
+const gdPage = (description: string | null, extra: Record<string, unknown[]> = {}) =>
+  page({}, 'Recommended Jobs For You | Glassdoor Job Search', {
+    'h1[id^="jd-job-title-"]': [el('Software Engineer', { id: 'jd-job-title-1010314818011', tag: 'H1' })],
+    '[data-test="job-details-header"]': [el('Adobe\n4.0 ★\nSoftware Engineer\nBest Places to Work\nSan Jose, CA')],
+    ...(description === null ? {} : { [GD_DESC]: [el(description, { class: 'JobDetails_jobDescription__abc' })] }),
+    ...extra
+  })
+
+test('Glassdoor: reads title, company and description of the open job, with a clean link', () => {
+  const doc = gdPage(`About the Company\nAdobe is a software company.\nJob Description\n${DESCRIPTION}\nShow more\n\nIs my resume a good match?\nGet insights`)
+  const r = capture.readPage(doc, GD_LOC, '')
+  assert.ok(r.ok)
+  assert.deepEqual([r.summary.title, r.summary.company], ['Software Engineer', 'Adobe'])
+  assert.deepEqual([r.summary.from.title, r.summary.from.company, r.summary.from.description], ['page', 'page', 'page'])
+  const clip = parseClip(r.clip)
+  assert.ok(clip)
+  assert.ok(clip.description.includes(DESCRIPTION))
+  assert.ok(!/Show more|good match|Get insights/.test(clip.description), 'page furniture at the end is cut')
+  assert.equal(clip.link, 'https://www.glassdoor.com/job-listing/j?jl=1010314818011')
+})
+
+test('Glassdoor: no description block -> stops, and a selection is used instead', () => {
+  assert.deepEqual(capture.readPage(gdPage(null), GD_LOC, ''), { ok: false, reason: 'noDescription' })
+  const r = capture.readPage(gdPage(null), GD_LOC, DESCRIPTION)
+  assert.ok(r.ok)
+  assert.equal(r.summary.from.description, 'selection')
+  assert.equal(r.summary.title, 'Software Engineer')
+})
+
+test('Glassdoor: country sites count, look-alike hosts do not', () => {
+  const doc = gdPage(`Job Description\n${DESCRIPTION}`)
+  for (const hostname of ['www.glassdoor.com', 'glassdoor.co.uk', 'www.glassdoor.com.au', 'www.glassdoor.ae']) assert.ok(capture.readPage(doc, { hostname, href: `https://${hostname}/Job/` }, '').ok, hostname)
+  assert.deepEqual(capture.readPage(doc, { hostname: 'glassdoor.com.evil.example', href: 'https://glassdoor.com.evil.example/' }, ''), { ok: false, reason: 'noDescription' })
 })
