@@ -345,7 +345,7 @@
   var GLASSDOOR_TITLE = 'h1[id^="jd-job-title-"]'
   var GLASSDOOR_HEADER = '[data-test="job-details-header"]'
   // The description block carries no id; its class name starts with the page module's name (the rest is a build hash).
-  var GLASSDOOR_DESCRIPTION = ['[data-test="jobDescriptionContent"]', '[class*="JobDetails_jobDescription"]', '[class*="jobDescriptionContent"]']
+  var GLASSDOOR_DESCRIPTION = ['[class*="JobDetails_jobDescription__"]', '[data-test="jobDescriptionContent"]']
 
   /** Glassdoor's open job: title heading, company from the header's first line, description block. null if not that layout. */
   function readGlassdoor(doc, loc, selection, data) {
@@ -373,13 +373,17 @@
     var company = (data && data.company) || ''
     from.company = company ? 'data' : ''
     if (!company) {
-      // The header starts with the employer and its rating: "Adobe\n4.0 ★\nSoftware Engineer ...".
-      var first = textOf(all(doc, GLASSDOOR_HEADER)[0]).split(/\n+/)[0]
-      company = clean(String(first || '').replace(/\s*[0-9](?:[.,][0-9])?\s*★?\s*$/, ''), FIELD_MAX)
+      // The employer's name is the header's <h4> (checked on a live page, 2026-11-23); failing that, the header's
+      // first line, which holds the name and then its rating: "Adobe\n4.0 ★\nSoftware Engineer ...".
+      company = clean(firstText(doc, [GLASSDOOR_HEADER + ' [class*="EmployerProfile_employerNameHeading"] h4', GLASSDOOR_HEADER + ' h4']), FIELD_MAX)
+      if (!company) {
+        var first = textOf(all(doc, GLASSDOOR_HEADER)[0]).split(/\n+/)[0]
+        company = clean(String(first || '').replace(/\s*[0-9](?:[.,][0-9])?\s*★?\s*$/, ''), FIELD_MAX)
+      }
       if (company && plain(company) === plain(title)) company = ''
       from.company = company ? 'page' : ''
     }
-    var where = (data && data.location) || clean(firstText(doc, ['[data-test="location"]', '[data-test="emp-location"]']), FIELD_MAX)
+    var where = (data && data.location) || clean(firstText(doc, [GLASSDOOR_HEADER + ' [data-test="location"]', '[data-test="location"]']), FIELD_MAX)
     from.location = where ? (data && data.location ? 'data' : 'page') : ''
     var idMatch = heading && /^jd-job-title-([0-9]{6,20})$/.exec(String(heading.id || ''))
     var link = idMatch ? 'https://www.glassdoor.com/job-listing/j?jl=' + idMatch[1] : genericLink(loc.href)

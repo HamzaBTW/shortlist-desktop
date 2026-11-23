@@ -545,7 +545,7 @@ test('the page report shows repeated list items only a few times and reaches the
 // ---- Glassdoor: the open job's heading, header and description block (page report, 2026-11-23)
 
 const GD_LOC = { hostname: 'www.glassdoor.com', href: 'https://www.glassdoor.com/Job/index.htm' }
-const GD_DESC = '[class*="JobDetails_jobDescription"]'
+const GD_DESC = '[class*="JobDetails_jobDescription__"]'
 const gdPage = (description: string | null, extra: Record<string, unknown[]> = {}) =>
   page({}, 'Recommended Jobs For You | Glassdoor Job Search', {
     'h1[id^="jd-job-title-"]': [el('Software Engineer', { id: 'jd-job-title-1010314818011', tag: 'H1' })],
@@ -590,4 +590,16 @@ test('the page report outlines the job-details block so the description block ca
   assert.ok(out.includes('class=JobDetails_x__1'))
   assert.ok(!out.includes('tiny'), 'tiny blocks are left out')
   for (const line of out.split('\n')) assert.ok(line.length < 260)
+})
+
+test('Glassdoor: company and place come from the header\'s own elements when they are there', () => {
+  const H = '[data-test="job-details-header"]'
+  const doc = gdPage(`Job Description\n${DESCRIPTION}`, {
+    [`${H} [class*="EmployerProfile_employerNameHeading"] h4`]: [el('Apple')],
+    [`${H} [data-test="location"]`]: [el('Cupertino, CA')]
+  })
+  const r = capture.readPage(doc, GD_LOC, '')
+  assert.ok(r.ok)
+  assert.deepEqual([r.summary.company, r.summary.location], ['Apple', 'Cupertino, CA'])
+  assert.deepEqual([r.summary.from.company, r.summary.from.location], ['page', 'page'])
 })
