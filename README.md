@@ -70,25 +70,36 @@ You choose one engine in **Settings › AI engine**. Shortlist never switches en
 - **The API-key check.** Only when you save a key: one request to `api.anthropic.com/v1/models` with that key.
 - **Setting up a new folder** (wizard, only if you choose it): your installed Git copies the framework from GitHub (`HamzaBTW/ai-job-search` for the UAE, `ai-job-search-dev/ai-job-search` elsewhere) at a commit tested with this release. No submodules, no hooks, and the copy's push address is set to `DISABLED`.
 - **Links you click** (a job posting, "Show me how") open in your own browser.
-- **The browser button** (optional, below) makes no network request of its own.
+- **The browser button** (optional, below) makes no network request of its own. Even with "Send jobs straight to Shortlist" on, the job travels only between your browser and Shortlist on this computer.
 
 The update check and the key check each use their own locked-down connection that can reach only that one address. Nothing else goes over the network. Reports, the PDF export and "Update status" work offline.
 
 ### The browser button (optional)
 The button is a separate, tiny browser extension that you load yourself (see [Browser button for Indeed](#browser-button-for-indeed-experimental)). It is not part of the app's window and does nothing unless you click it.
-- **Permissions, and nothing else:** `activeTab` (the page you are looking at, only after you click), `scripting` (to read that page) and `clipboardWrite` (to copy the result). It has no access to any site on its own, no background code, no storage and no network access. A test in this repository fails if the manifest asks for more.
-- **What it copies:** the job title, company, city and description of the Indeed page you clicked on, as plain text, to your clipboard. If it cannot find the job text it says so and copies nothing; it never copies the whole page.
+- **Permissions, and nothing else:** `activeTab` (the page you are looking at, only after you click), `scripting` (to read that page), `clipboardWrite` (to copy the result) and `nativeMessaging` (to hand the job to Shortlist on this computer, only if you turned on "Send jobs straight to Shortlist"; see below). It has no access to any site on its own, no background code, no storage and no network access. A test in this repository fails if the manifest asks for more.
+- **What it copies:** the job title, company, city and description of the Indeed page you clicked on, as plain text, to your clipboard. It always copies, even when it also sends the job to Shortlist. If it cannot find the job text it says so and copies nothing; it never copies the whole page.
 - **What the app does with it:** while **Add a job** is open, the app looks at your clipboard in its main process. It shows a card only when the clipboard starts with Shortlist's own marker line; anything else you copied (a password, anything) is ignored, never shown to the window, never stored or logged. **By default the app then starts checking that job by itself** when you come back to it: only for a job copied while Shortlist was in the background, only once, only when no other job is running, and only a fit check (nothing is drafted until you say so). Turn this off in **Settings › Browser button for Indeed**, and the job is offered in Add a job until you press **Use this job**. Because any web page can put the same marker on a clipboard, a page could in theory make Shortlist run one fit check on text it chose; that costs one scoring run on your plan or key, and the framework's posting check and permission rules still apply to it.
 - **The text is untrusted.** Any web page can put the same marker on a clipboard, so it is treated exactly like text you pasted: it goes to `/apply` and through the framework's posting check. The Indeed address stays in the app, to open the posting later; it is not sent to the AI.
-- **Indeed's terms** restrict automated access to its pages. The button reads only the page in front of you, only when you click, and sends nothing anywhere, but whether that suits you is your decision.
+- **Indeed's terms** restrict automated access to its pages. The button reads only the page in front of you, only when you click, and sends nothing over the internet, but whether that suits you is your decision.
+
+### Sending jobs straight to Shortlist (optional switch, Windows only)
+Off by default. Without it, the button only copies the job and Shortlist has to be open and in front of you to notice it. With **Settings › Browser button for Indeed › Send jobs straight to Shortlist** on, a click also sends the job to Shortlist and starts Shortlist if it isn't running. Browsers only allow this through a small helper program on your computer, so turning the switch on adds these things, all for your Windows user only (no administrator rights):
+- **Two registry entries**, one for Chrome and one for Brave (`HKCU\Software\Google\Chrome\NativeMessagingHosts\io.github.hamzabtw.shortlist` and the Brave equivalent). They point the browser to a small host file. Turning the switch off removes them, and so does the uninstaller.
+- **Two files** in `browser-link\` in Shortlist's data folder: the host file (it names exactly one extension, the Shortlist button, by its fixed ID, so no other extension can use the helper) and a launcher `.bat`.
+- **The helper itself**, `helper/shortlist-host.ps1` (installed with the app, short enough to read in a minute). The browser runs it with PowerShell for each click. It reads the one message the browser gives it, keeps only the job text, passes it to Shortlist, and, if Shortlist isn't running, starts Shortlist (only the Shortlist program the launcher names) and waits up to 15 seconds. It has no network code, reads no files and writes none; a test checks that.
+- **How the job reaches the app:** over a Windows *named pipe*, which is not a network port and cannot be reached from other computers. The pipe uses Windows' default access rule for pipes, which gives other users of the computer read access only, so they cannot send it anything (not yet checked with a second Windows user). The app accepts one line of text per connection, refuses anything large or slow, and only if it is a Shortlist job block; it answers "ok" or "no" and nothing else. The job is then treated exactly like pasted text (see "The text is untrusted" above).
+- **A dev copy** of Shortlist uses its own pipe, so it never takes over an installed one. The browser only has one entry, though: if you run both, the one you turned the switch on in last is the one the browser uses.
+
+The switch is not available on macOS and Linux yet. If something goes wrong with the helper the popup says so, and the job is still on your clipboard.
 
 ### Where Shortlist keeps its own data
 In your app-data folder (`%APPDATA%\Shortlist` on Windows, `~/Library/Application Support/Shortlist` on macOS, `~/.config/Shortlist` on Linux):
 - `settings.json` (your preferences) and `workspace.json` (which folder you chose)
 - `shortlist.db`: the jobs you started from the app, their results and replies, and the "Add to board" / "Hide" choices on ranked jobs
 - `api-key.json` (only if you added a key; encrypted), `update-check.json` (when it last checked), `run-settings.json` (the settings every run gets: hooks off)
+- `browser-link\` (only while "Send jobs straight to Shortlist" is on: the browser host file and launcher)
 
-Uninstalling leaves this folder; delete it to remove everything.
+Uninstalling leaves this folder (and removes the browser registry entries, if the switch was on); delete the folder to remove everything.
 
 ### What Shortlist writes
 - **Your job-search folder:** never written by Shortlist itself. The framework's own commands do that, as in Claude Code. The one exception is "Set up a new folder", which copies the framework into an empty folder you picked.
@@ -117,6 +128,8 @@ Indeed does not let other programs open its pages, so Shortlist cannot read an I
 2. In Brave, Chrome or Edge, open the extensions page, turn on **Developer mode** and choose **Load unpacked**. Pick the folder Shortlist showed you.
 3. On an Indeed job page, click the Shortlist button in the toolbar. It says what it copied.
 4. Switch back to Shortlist. It starts checking the job right away. (If you turned that off in Settings, or another job is running, choose **Add a job** and then **Use this job**.)
+
+On Windows you can skip the switching: turn on **Send jobs straight to Shortlist** in the same Settings card, and the button sends the job to Shortlist itself and opens it if needed. What that adds to your computer is listed under [Sending jobs straight to Shortlist](#sending-jobs-straight-to-shortlist-optional-switch-windows-only).
 
 Limits: the button reads Indeed's page layout, which changes, so it is experimental. The popup says what it found and where from, and it refuses a short preview instead of copying it. If it says it can't find the whole job text, select the job description with your mouse and click the button again. If a page still isn't read correctly, **Copy a page report** in the popup copies the page's structure (element names and text lengths, not the posting) for a bug report. Browsers show a notice for extensions loaded this way, and if you uninstall Shortlist you should remove the button from your browser too. A store listing may come later. The extension's source is in `extension/shortlist-clipper/`.
 
