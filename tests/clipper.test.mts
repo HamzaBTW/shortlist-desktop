@@ -326,7 +326,7 @@ test('a company that repeats the title is dropped', () => {
 test('the page report holds structure and lengths, not the posting or the address query', () => {
   const many = {
     iframe: [el('', { id: 'vjs-container-iframe', tag: 'IFRAME' })],
-    '[data-testid], [id]': [
+    '[data-testid], [data-test], [id]': [
       el(DESCRIPTION, { id: 'jobDescriptionText', 'data-testid': 'jobsearch-JobComponent-description', class: 'jobsearch-JobComponent-description css-abc', tag: 'DIV' }),
       el('x'.repeat(10), { id: 'jobTiny' }),
       el('My private account menu text here', { id: 'accountMenu' })
