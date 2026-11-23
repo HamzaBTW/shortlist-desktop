@@ -52,3 +52,12 @@ works, but it defeats the point of the app.
 - Indeed changes its page and the selectors stop matching.
 - The connector accepts a job key or link (then the lookup replaces most of this).
 - A browser store listing is wanted (review, icons, a privacy policy).
+
+
+## Update 2026-11-23: other job pages
+The button now works on any https job page, not only Indeed. Indeed keeps its own reader (selectors, best effort). Every other site
+is read only from its structured `JobPosting` data or the person's selection: no per-site selectors, never the page text, and a page with
+several JobPosting entries is refused (`several`). No new browser permission was needed (`activeTab` already covers the tab that was
+clicked). The app keeps a cleaned https link for any site (no login part, tracking parameters and fragment removed, local/private hosts
+and over-long links dropped); the link is only for opening the posting later, never fetched, never sent to the AI. LinkedIn and Glassdoor
+are not special-cased: their pages work through the same two routes, and the README warns that their terms are stricter.

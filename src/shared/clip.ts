@@ -47,14 +47,35 @@ function field(value: string): string {
   return value.replace(HIDDEN, '').replace(/\s+/g, ' ').trim().slice(0, FIELD_MAX)
 }
 
-/** Only a clean https Indeed address, reduced to its job (jk) or its path; anything else is dropped. */
+// Parameters that only say where a click came from (the extension drops the same ones).
+const TRACKING = /^(?:utm_.*|fbclid|gclid|msclkid|dclid|mc_.*|ref|refid|referrer|trk|trackingid|trackid|tracking|src|source|campaign|cmpid|cid|ccid)$/i
+const MAX_LINK = 500
+
+/** A host a person's own browser could not reach on the internet: no dot, a number address, or a local name. */
+function isLocalHost(hostname: string): boolean {
+  const h = hostname.toLowerCase()
+  return !h.includes('.') || h.startsWith('[') || /^[0-9.]+$/.test(h) || /[.](?:local|localhost|internal|lan|home|test|invalid)$/.test(h)
+}
+
+/**
+ * The job's address, cleaned: https, no login part, a real internet host, no tracking parameters or fragment, not
+ * too long. An Indeed address is reduced to its job (jk) or its path. Anything else is dropped (null). The link is
+ * only kept to open the posting in the person's browser later; it is never fetched and never sent to the AI.
+ */
 function cleanLink(value: string): string | null {
   try {
     const url = new URL(value)
-    if (url.protocol !== 'https:' || !isIndeedHost(url.hostname)) return null
-    const jk = url.searchParams.get('jk') ?? url.searchParams.get('vjk')
-    if (jk && /^[0-9a-f]{8,32}$/i.test(jk)) return `${url.origin}/viewjob?jk=${jk.toLowerCase()}`
-    return `${url.origin}${url.pathname}`
+    if (url.protocol !== 'https:' || isLocalHost(url.hostname)) return null
+    if (isIndeedHost(url.hostname)) {
+      const jk = url.searchParams.get('jk') ?? url.searchParams.get('vjk')
+      if (jk && /^[0-9a-f]{8,32}$/i.test(jk)) return `${url.origin}/viewjob?jk=${jk.toLowerCase()}`
+      return `${url.origin}${url.pathname}`
+    }
+    url.username = ''
+    url.password = ''
+    url.hash = ''
+    for (const key of [...url.searchParams.keys()]) if (TRACKING.test(key)) url.searchParams.delete(key)
+    return url.href.length > MAX_LINK ? null : url.href
   } catch {
     return null
   }

@@ -10,7 +10,8 @@ var againBtn = document.getElementById('again')
 var tabId = null
 
 var MESSAGES = {
-  notIndeed: 'This button works on an Indeed job page. Open a job on Indeed, then click it again.',
+  notAPage: 'This button works on a web page with a job on it. Open the job posting, then click it again.',
+  several: 'This page lists several jobs. Open one job, or select its description with your mouse, then click the button again.',
   noDescription: "Couldn't find the whole job text on this page. Select the job description with your mouse, then click the button again.",
   truncated: 'Only a short preview of the job was found. Open the job itself, or select the whole description with your mouse, then click the button again.',
   noTitle: "Couldn't read the job title. Select the job description with your mouse, then click the button again.",

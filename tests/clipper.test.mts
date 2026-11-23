@@ -21,6 +21,7 @@ interface Capture {
   report(doc: unknown, loc: unknown): string
   parseDocumentTitle(raw: string): { title: string; location: string }
   canonicalLink(href: string): string
+  genericLink(href: string): string
 }
 const capture = createRequire(import.meta.url)('../extension/shortlist-clipper/capture.js') as Capture
 
@@ -115,13 +116,68 @@ test('a selection is used when the description element is missing', () => {
   assert.equal(r.summary.title, 'AI Intern')
 })
 
-test('it only works on Indeed pages, checked on the page itself', () => {
-  for (const hostname of ['example.com', 'indeed.com.evil.example', 'notindeed.com', '']) {
-    assert.deepEqual(capture.readPage(page(FULL), { hostname, href: `https://${hostname}/` }, ''), { ok: false, reason: 'notIndeed' }, hostname)
-  }
+test('Indeed pages are read with the Indeed reader, judged by the page address itself', () => {
   for (const hostname of ['indeed.com', 'www.indeed.com', 'ae.indeed.com', 'indeed.co.uk', 'indeed.fr']) {
     assert.ok(capture.readPage(page(FULL), { hostname, href: `https://${hostname}/viewjob?jk=1908d2256c8e5456` }, '').ok, hostname)
   }
+  // A look-alike host is not Indeed: it gets the generic reader, which ignores Indeed's selectors.
+  for (const hostname of ['indeed.com.evil.example', 'notindeed.com']) {
+    assert.deepEqual(capture.readPage(page(FULL), { hostname, href: `https://${hostname}/` }, ''), { ok: false, reason: 'noDescription' }, hostname)
+  }
+})
+
+test('pages that are not web pages are refused', () => {
+  for (const loc of [{ hostname: '', href: 'https://x/' }, { hostname: 'example.com', href: 'file:///c:/job.html' }, { hostname: 'example.com', href: '' }, null]) {
+    assert.deepEqual(capture.readPage(page(FULL), loc, ''), { ok: false, reason: 'notAPage' })
+  }
+})
+
+// ---- other job pages: structured JobPosting data or the person's selection, never guessed selectors
+
+const ld = (obj: unknown) => ({ textContent: JSON.stringify(obj) })
+const POSTING = { '@context': 'https://schema.org', '@type': 'JobPosting', title: 'Data Engineer', description: `<p>${DESCRIPTION}</p>`, hiringOrganization: { '@type': 'Organization', name: 'Careers Co' }, jobLocation: { address: { addressLocality: 'Abu Dhabi' } } }
+const CAREERS = { hostname: 'careers.example.com', href: 'https://careers.example.com/jobs/123?utm_source=x&gh_jid=987#apply' }
+const LD = 'script[type="application/ld+json"]'
+
+test('a company careers page is read from its JobPosting data', () => {
+  const r = capture.readPage(page({}, 'Data Engineer | Careers Co', { [LD]: [ld(POSTING)] }), CAREERS, '')
+  assert.ok(r.ok)
+  assert.deepEqual([r.summary.title, r.summary.company, r.summary.location], ['Data Engineer', 'Careers Co', 'Abu Dhabi'])
+  assert.equal(r.summary.from.description, 'data')
+  const clip = parseClip(r.clip)
+  assert.ok(clip)
+  assert.equal(clip.link, 'https://careers.example.com/jobs/123?gh_jid=987', 'tracking and fragment gone, the job id kept')
+  assert.equal(clip.description, DESCRIPTION)
+})
+
+test('another site with no structured data needs a selection, and then uses the page heading', () => {
+  const doc = page({ h1: 'Product Analyst', 'meta[property="og:site_name"]': 'x' }, 'Product Analyst - Jobs')
+  assert.deepEqual(capture.readPage(doc, CAREERS, ''), { ok: false, reason: 'noDescription' })
+  const r = capture.readPage(doc, CAREERS, DESCRIPTION)
+  assert.ok(r.ok)
+  assert.equal(r.summary.title, 'Product Analyst')
+  assert.equal(r.summary.from.title, 'page')
+  assert.equal(r.summary.from.description, 'selection')
+})
+
+test('a page that lists several jobs is refused unless the person selected one', () => {
+  const doc = page({ h1: 'Open roles' }, 'Open roles', { [LD]: [ld({ '@graph': [POSTING, { ...POSTING, title: 'Other' }] })] })
+  assert.deepEqual(capture.readPage(doc, CAREERS, ''), { ok: false, reason: 'several' })
+  const r = capture.readPage(doc, CAREERS, DESCRIPTION)
+  assert.ok(r.ok, 'a selection says which job')
+  assert.equal(r.summary.from.title, 'page', 'the data does not name the job when there are several')
+})
+
+test('other sites never fall back to the page text or to Indeed selectors', () => {
+  const doc = { ...page(FULL, 'Jobs'), body: { innerText: 'dozens of other jobs '.repeat(50) } }
+  assert.deepEqual(capture.readPage(doc, CAREERS, ''), { ok: false, reason: 'noDescription' })
+})
+
+test('the link of another site keeps only what is needed to find the job', () => {
+  assert.equal(capture.genericLink('https://u:p@jobs.example.com/a/b?id=7&utm_medium=email&fbclid=1&ref=x#top'), 'https://jobs.example.com/a/b?id=7')
+  assert.equal(capture.genericLink('http://jobs.example.com/a'), '', 'https only')
+  assert.equal(capture.genericLink('https://jobs.example.com/' + 'a'.repeat(600)), '', 'too long')
+  assert.equal(capture.genericLink('javascript:alert(1)'), '')
 })
 
 test('line breaks and hidden characters in page text cannot add or hide header lines', () => {
@@ -286,7 +342,7 @@ test('the page report holds structure and lengths, not the posting or the addres
   assert.ok(!report.includes(DESCRIPTION), 'not the whole posting')
   assert.ok(!report.includes('private account'), 'elements unrelated to the job are left out')
   for (const line of report.split('\n')) assert.ok(line.length < 260, 'lines stay short')
-  assert.equal(capture.report(doc, { hostname: 'example.com', pathname: '/' }), 'Not an Indeed page.')
+  assert.equal(capture.report(doc, { hostname: '', pathname: '/' }), 'Not a web page.')
 })
 
 interface Link {

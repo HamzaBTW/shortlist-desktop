@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Shortlist clipper",
   "version": "0.1.0",
-  "description": "On your click, copies the Indeed job you are looking at and, if you turn it on in Shortlist, sends it straight to the Shortlist app on this computer. Nothing goes over the internet.",
+  "description": "On your click, copies the job posting you are looking at (Indeed, a company's careers page or another job site) and, if you turn it on in Shortlist, sends it straight to the Shortlist app on this computer. Nothing goes over the internet.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4nGPIJQoFaKn9PBhKdCdNfCe3t+keT/Kp2QJAMe84o7SxK9HLMQgMXvVtLQi3TKZV/qxZ+mbavt++3ZAsHX2n1hQ9RuRZOpIcTr7NlLmyC1GbBrLbR/Fd0c2lzFmafq3CCN1anRMsO8xiPA9beZhobRg7uJyWk7sWuw92UkBHOK15AUpE4cCRHwglxcNycrUAbM23omBAwtq83YPaQtsWA3FNy2uv4wvvv3lyYIL7gNZeoEo5rspwzdaDg+mEaVVzae1wyeSf1dj8jUbt8wc5SjI+fo/9hXMZZQh1E5iPO9K6SMwfB98wzbi/7PS0JOWuWKU1syo5RyBB9JyOceY0wIDAQAB",
   "minimum_chrome_version": "110",
   "action": {

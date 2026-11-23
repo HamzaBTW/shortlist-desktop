@@ -6,7 +6,10 @@
 // the whole job text it stops and says so; it never copies a short preview or the whole page, which
 // on a search results page would be dozens of jobs.
 //
-// Indeed's page markup changes. The selectors below are best effort. Selecting the job description
+// Two readers: Indeed pages use the selectors below (best effort: Indeed's markup changes); every other
+// job page (a company's careers page, a job board) is read from the page's structured JobPosting data or
+// from the text the person selected, never from guessed selectors and never from the whole page.
+// On Indeed, the selectors are best effort. Selecting the job description
 // with the mouse before clicking always works, and report() lists what the page really contains so the
 // selectors can be corrected.
 (function (root) {
@@ -225,6 +228,91 @@
     return null
   }
 
+  /** Every JobPosting in the page's structured data (a page that lists several jobs has several). */
+  function postings(doc) {
+    var found = []
+    var scripts = all(doc, 'script[type="application/ld+json"]')
+    function walk(node, depth) {
+      if (!node || typeof node !== 'object' || depth > 6) return
+      if (Array.isArray(node)) return node.forEach(function (n) { walk(n, depth + 1) })
+      var type = node['@type']
+      if (type === 'JobPosting' || (Array.isArray(type) && type.indexOf('JobPosting') >= 0)) return void found.push(node)
+      walk(node['@graph'], depth + 1)
+      walk(node.itemListElement, depth + 1)
+      walk(node.item, depth + 1)
+    }
+    for (var i = 0; i < scripts.length; i++) {
+      try {
+        walk(JSON.parse(String(scripts[i].textContent || '')), 0)
+      } catch (e) {
+        // not valid JSON: ignore this block
+      }
+    }
+    return found
+  }
+
+  // Parameters that only say where a click came from.
+  var TRACKING = /^(?:utm_.*|fbclid|gclid|msclkid|dclid|mc_.*|ref|refid|referrer|trk|trackingid|trackid|tracking|src|source|campaign|cmpid|cid|ccid)$/i
+
+  /** A page's address for the job list: https only, no login part, no tracking parameters, no fragment, not too long. */
+  function genericLink(href) {
+    try {
+      var url = new URL(String(href))
+      if (url.protocol !== 'https:' || !url.hostname) return ''
+      url.username = ''
+      url.password = ''
+      url.hash = ''
+      Array.from(url.searchParams.keys()).forEach(function (k) {
+        if (TRACKING.test(k)) url.searchParams.delete(k)
+      })
+      var out = url.href
+      return out.length > 500 ? '' : out
+    } catch (e) {
+      return ''
+    }
+  }
+
+  /** A job page that is not Indeed: structured data, or what the person selected. */
+  function readGeneric(doc, loc, selection) {
+    var list = postings(doc)
+    var data = structured(doc)
+    var from = {}
+    var description = cleanDescription(selection)
+    from.description = 'selection'
+    if (description.length < MIN_DESCRIPTION) {
+      // Several jobs on the page (a search results page): the data does not say which one the person means.
+      if (list.length > 1) return { ok: false, reason: 'several' }
+      description = data ? data.description : ''
+      from.description = 'data'
+    }
+    if (description.length < MIN_DESCRIPTION) return { ok: false, reason: 'noDescription' }
+    if (looksCut(description)) return { ok: false, reason: 'truncated' }
+
+    var title = data && list.length === 1 ? data.title : ''
+    from.title = title ? 'data' : ''
+    if (!title) {
+      title = clean(firstText(doc, ['h1']), FIELD_MAX)
+      from.title = title ? 'page' : ''
+    }
+    if (!title) {
+      title = clean(doc.title, FIELD_MAX)
+      from.title = title ? 'tab' : ''
+    }
+    if (!title) return { ok: false, reason: 'noTitle' }
+
+    var company = data && list.length === 1 ? data.company : ''
+    from.company = company ? 'data' : ''
+    if (!company) {
+      var meta = doc.querySelector && doc.querySelector('meta[property="og:site_name"]')
+      company = clean(meta && meta.getAttribute && meta.getAttribute('content'), FIELD_MAX)
+      from.company = company ? 'page' : ''
+    }
+    var where = data && list.length === 1 ? data.location : ''
+    from.location = where ? 'data' : ''
+    var clip = buildClip({ title: title, company: company, location: where, link: genericLink(loc.href), description: description })
+    return { ok: true, clip: clip, summary: { title: title, company: company, location: where, chars: description.length, from: from } }
+  }
+
   function buildClip(parts) {
     var head = [MARKER, 'Title: ' + clean(parts.title, FIELD_MAX)]
     if (parts.company) head.push('Company: ' + clean(parts.company, FIELD_MAX))
@@ -240,7 +328,8 @@
    * came from, so the popup can show what was found.
    */
   function readPage(doc, loc, selection) {
-    if (!isIndeedHost(loc && loc.hostname)) return { ok: false, reason: 'notIndeed' }
+    if (!loc || !loc.hostname || !/^https?:/i.test(String(loc.href || ''))) return { ok: false, reason: 'notAPage' }
+    if (!isIndeedHost(loc.hostname)) return readGeneric(doc, loc, selection)
     var data = structured(doc)
     var fromTab = parseDocumentTitle(doc.title)
     var from = {}
@@ -288,7 +377,7 @@
    * class names and text LENGTHS, with at most the first 50 characters of each text. Not the posting.
    */
   function report(doc, loc) {
-    if (!isIndeedHost(loc && loc.hostname)) return 'Not an Indeed page.'
+    if (!loc || !loc.hostname) return 'Not a web page.'
     var lines = ['SHORTLIST-PAGE-REPORT/1', 'host: ' + clean(loc.hostname, 80), 'path: ' + clean(loc.pathname, 120), 'tab title: ' + clean(doc.title, 200)]
     var frames = all(doc, 'iframe').map(function (f) {
       return clean(f.id || f.getAttribute('title') || 'unnamed', 40)
@@ -316,7 +405,7 @@
     return lines.join('\n')
   }
 
-  var api = { MARKER: MARKER, readPage: readPage, report: report, buildClip: buildClip, parseDocumentTitle: parseDocumentTitle, canonicalLink: canonicalLink, isIndeedHost: isIndeedHost, htmlToText: htmlToText }
+  var api = { MARKER: MARKER, readPage: readPage, report: report, buildClip: buildClip, parseDocumentTitle: parseDocumentTitle, canonicalLink: canonicalLink, genericLink: genericLink, isIndeedHost: isIndeedHost, htmlToText: htmlToText }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.__shortlistCapture = api
 })(typeof globalThis !== 'undefined' ? globalThis : this)

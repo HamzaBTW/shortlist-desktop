@@ -66,14 +66,16 @@ test('control characters and bidirectional overrides are removed everywhere', ()
   assert.ok(!/[\u0000‭‮]/.test(clip!.description))
 })
 
-test('the link is kept only when it is a clean https Indeed address', () => {
+test('the link is kept only when it is a clean https address', () => {
   const link = (value: string) => parseClip(block(['Title: AI Intern', `Link: ${value}`]))?.link
   assert.equal(link('https://www.indeed.com/viewjob?jk=1908d2256c8e5456'), 'https://www.indeed.com/viewjob?jk=1908d2256c8e5456')
   assert.equal(link('https://ae.indeed.com/jobs?q=ai&vjk=1908D2256C8E5456&utm=1'), 'https://ae.indeed.com/viewjob?jk=1908d2256c8e5456')
   assert.equal(link('https://ae.indeed.com/viewjob'), 'https://ae.indeed.com/viewjob')
   assert.equal(link('http://ae.indeed.com/viewjob?jk=1908d2256c8e5456'), null, 'http')
-  assert.equal(link('https://evil.example/viewjob?jk=1908d2256c8e5456'), null, 'another site')
-  assert.equal(link('https://indeed.com.evil.example/viewjob'), null, 'look-alike host')
+  assert.equal(link('https://careers.example.com/jobs/7?gh_jid=9&utm_source=x&fbclid=1#apply'), 'https://careers.example.com/jobs/7?gh_jid=9', 'another site: tracking and fragment dropped')
+  assert.equal(link('https://u:p@careers.example.com/jobs/7'), 'https://careers.example.com/jobs/7', 'login part dropped')
+  for (const local of ['https://localhost/jobs', 'https://intranet/jobs', 'https://192.168.1.5/jobs', 'https://[::1]/jobs', 'https://printer.local/jobs']) assert.equal(link(local), null, local)
+  assert.equal(link('https://careers.example.com/' + 'a'.repeat(600)), null, 'too long')
   assert.equal(link('javascript:alert(1)'), null)
   assert.equal(link('not a link'), null)
   assert.equal(parseClip(block(['Title: AI Intern']))?.link, null, 'no link line')

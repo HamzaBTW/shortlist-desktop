@@ -175,12 +175,12 @@
     }
   },
   "clipper": {
-    "title": "Browser button for Indeed",
-    "lead": "Indeed doesn't allow other programs to open its pages, so Shortlist can't read an Indeed link. This small button for your browser copies the job you are looking at, only when you click it, and Add a job picks it up. It works in Brave, Chrome and Edge, only on Indeed pages, and sends nothing anywhere.",
+    "title": "Browser button",
+    "lead": "Some sites, Indeed in particular, don't allow other programs to open their pages, so Shortlist can't read a link to them. This small button for your browser copies the job you are looking at, only when you click it, and Add a job picks it up. It works in Brave, Chrome and Edge, on Indeed and on other job pages (a company's careers page, a job board), and sends nothing over the internet.",
     "step1": "Choose Show the folder, below.",
     "step2": "In your browser, open the extensions page (brave://extensions, chrome://extensions or edge://extensions) and turn on Developer mode.",
     "step3": "Choose Load unpacked and pick the folder Shortlist showed you.",
-    "step4": "On an Indeed job page, click the Shortlist button in the toolbar, then choose Add a job here.",
+    "step4": "On a job page, click the Shortlist button in the toolbar. If the page lists several jobs, open one first, or select its description with your mouse.",
     "auto": "Open the small window when a job is copied",
     "autoOn": "On: when you copy a job with the button and come back to Shortlist, a small window stays on top and asks whether to check how well the job fits you. Nothing is drafted until you say so. If another job is running, the window says so and the job can be stored for later.",
     "autoOff": "Off: the copied job is offered in Add a job and waits until you press Use this job.",
@@ -227,7 +227,7 @@
   "mini": {
     "title": "{{name}}",
     "stays": "Stays on top",
-    "copiedFrom": "Job copied from Indeed",
+    "copiedFrom": "Job copied from your browser",
     "offer": "Do you want to see if this job is good?",
     "offerNote": "{{name}} reads the posting and compares it with your profile. Nothing is written until you choose to prepare an application.",
     "yes": "Yes, check it",
