@@ -94,7 +94,7 @@ async function deliver(clip, title, lines, copied) {
   if (answer.state === 'notOn') {
     return show(
       'Copied: ' + title,
-      lines + ' Now switch to Shortlist. To have this button open Shortlist for you, turn on "Open Shortlist from the browser button" in Shortlist’s Settings.',
+      lines + ' Now switch to Shortlist. To have this button send the job to Shortlist for you, turn on "Send jobs straight to Shortlist" in Shortlist’s Settings.',
       true
     )
   }

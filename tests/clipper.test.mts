@@ -408,7 +408,7 @@ test('popup: link not turned on keeps the old way and says how to turn it on', a
   const r = await runPopup({ error: 'Specified native messaging host not found.' })
   assert.equal(r.status, 'Copied: Data Analyst')
   assert.match(r.detail, /Now switch to Shortlist/)
-  assert.match(r.detail, /Open Shortlist from the browser button/)
+  assert.match(r.detail, /Send jobs straight to Shortlist/)
   assert.equal(r.againHidden, true)
 })
 
