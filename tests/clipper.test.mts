@@ -580,3 +580,14 @@ test('Glassdoor: country sites count, look-alike hosts do not', () => {
   for (const hostname of ['www.glassdoor.com', 'glassdoor.co.uk', 'www.glassdoor.com.au', 'www.glassdoor.ae']) assert.ok(capture.readPage(doc, { hostname, href: `https://${hostname}/Job/` }, '').ok, hostname)
   assert.deepEqual(capture.readPage(doc, { hostname: 'glassdoor.com.evil.example', href: 'https://glassdoor.com.evil.example/' }, ''), { ok: false, reason: 'noDescription' })
 })
+
+test('the page report outlines the job-details block so the description block can be found', () => {
+  const inner = { ...el('The open job description text '.repeat(10), { class: 'JobDetails_x__1' }), children: [] }
+  const root = { ...el('Header\n' + inner.textContent, { class: 'JobDetails_jobDetailsContainer__y9' }), children: [inner, { ...el('tiny', {}), children: [] }] }
+  const doc = { title: 'Jobs', querySelector: () => null, querySelectorAll: (s: string) => (s.includes('jobDetailsContainer') ? [root] : []) }
+  const out = capture.report(doc, { hostname: 'www.example.com', pathname: '/' })
+  assert.ok(out.includes('outline of the job details block:'))
+  assert.ok(out.includes('class=JobDetails_x__1'))
+  assert.ok(!out.includes('tiny'), 'tiny blocks are left out')
+  for (const line of out.split('\n')) assert.ok(line.length < 260)
+})

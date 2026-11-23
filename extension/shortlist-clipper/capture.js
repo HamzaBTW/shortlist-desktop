@@ -530,10 +530,28 @@
         String(el.tagName || '').toLowerCase() + ' id=' + clean(id, 40) + ' testid=' + clean(testid, 60) + ' class=' + clean(el.className, 50) + ' len=' + text.length + ' "' + clean(text, 50) + '"'
       )
     }
+    // The blocks nested inside the job-details container (class names, sizes, first characters), to find which holds the description.
+    var root = all(doc, '[class*="JobDetails_jobDetailsContainer"], [class*="jobDetailsContainer"]')[0]
+    if (root) {
+      lines.push('outline of the job details block:')
+      var budget = { left: 60 }
+      var walk = function (node, depth) {
+        var kids = Array.prototype.slice.call(node.children || [])
+        for (var k = 0; k < kids.length && budget.left > 0; k++) {
+          var kid = kids[k]
+          var len = textOf(kid).length
+          if (len < 40) continue
+          budget.left--
+          lines.push(new Array(depth + 1).join('  ') + String(kid.tagName || '').toLowerCase() + ' class=' + clean(kid.className, 60) + ' len=' + len + ' "' + clean(textOf(kid), 40) + '"')
+          if (depth < 4) walk(kid, depth + 1)
+        }
+      }
+      walk(root, 1)
+    }
     return lines.join('\n')
   }
 
-  var api = { MARKER: MARKER, readPage: readPage, report: report, buildClip: buildClip, parseDocumentTitle: parseDocumentTitle, canonicalLink: canonicalLink, genericLink: genericLink, isIndeedHost: isIndeedHost, htmlToText: htmlToText }
+  var api ={ MARKER: MARKER, readPage: readPage, report: report, buildClip: buildClip, parseDocumentTitle: parseDocumentTitle, canonicalLink: canonicalLink, genericLink: genericLink, isIndeedHost: isIndeedHost, htmlToText: htmlToText }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.__shortlistCapture = api
 })(typeof globalThis !== 'undefined' ? globalThis : this)
