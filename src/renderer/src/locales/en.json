@@ -7,6 +7,10 @@
     "reports": "Reports",
     "settings": "Settings"
   },
+  "trayMenu": {
+    "open": "Open {{name}}",
+    "quit": "Quit {{name}}"
+  },
   "tray": {
     "label": "Jobs",
     "empty": "No jobs running"
@@ -54,7 +58,12 @@
     "themeSystem": "Follow system",
     "themeMidnight": "Midnight",
     "themeLight": "Light-relax",
-    "version": "{{name}} version {{version}}",
+    "version": "{{name}} {{version}}",
+    "background": "Keep {{name}} running in the background",
+    "backgroundTitle": "Running in the background",
+    "backgroundOn": "On: an icon stays by the clock (it may be under the ^ arrow). Closing the window hides {{name}} instead of quitting; use the icon's menu to quit.",
+    "backgroundOff": "Off: closing the window quits {{name}}.",
+    "backgroundUnavailable": "Not available yet on this system.",
     "permissions": "Permissions",
     "askEveryChange": "Ask before every file change in your folder",
     "askEveryOff": "Off: commands can change files inside your folder without asking. Your folder's protected files (its code and settings) still ask.",

@@ -13,6 +13,7 @@ import { APP_ORIGIN, DEV_SERVER_URL, guardWebContents, hardenSession } from './s
 import { loadSettings } from './settings'
 import { handoffAddress, setPending, startHandoffServer, type HandoffServer } from './handoff'
 import { allowMiniWindow, closeMiniWindow } from './mini-window'
+import { applyTray, hideInsteadOfClose } from './tray'
 import { getMainWindow, holdMainBack, setMainWindow, showMain, showWhenReady } from './windows'
 
 app.setName(APP_NAME)
@@ -83,6 +84,10 @@ function createWindow(): void {
   allowMiniWindow(win.webContents)
 
   win.once('ready-to-show', showWhenReady)
+  // With the background icon on, closing the window hides it; the icon's menu quits.
+  win.on('close', (event) => {
+    if (hideInsteadOfClose()) event.preventDefault()
+  })
   win.on('closed', () => {
     closeMiniWindow()
     setMainWindow(null)
@@ -101,6 +106,7 @@ app.whenReady().then(() => {
   hardenSession(session.defaultSession)
   serveRenderer(path.join(__dirname, '../renderer'))
   applyNativeTheme(loadSettings())
+  applyTray(loadSettings())
   registerIpc()
   createWindow()
   void startHandoff()

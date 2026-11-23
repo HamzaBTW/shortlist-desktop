@@ -23,6 +23,7 @@ import { cleanRequest, recordOutcome } from './outcome-record'
 import { Store } from './store'
 import { readTracker } from './tracker'
 import { emptySearch, readSeen } from './seen'
+import { applyTray } from './tray'
 import { showMain } from './windows'
 import path from 'node:path'
 
@@ -63,6 +64,8 @@ export function registerIpc(): void {
     return {
       name: APP_NAME,
       version: app.getVersion(),
+      build: typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : '',
+      packaged: app.isPackaged,
       platform: p === 'win32' || p === 'darwin' || p === 'linux' ? p : 'other'
     }
   })
@@ -72,6 +75,7 @@ export function registerIpc(): void {
   handle(Channels.settingsSet, (_event, patch) => {
     const next = saveSettings(patch)
     applyNativeTheme(next)
+    applyTray(next)
     return next
   })
 

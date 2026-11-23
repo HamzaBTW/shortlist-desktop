@@ -51,13 +51,22 @@ export interface Settings {
    * the app (a fit check only; nothing is drafted). Off: the job is offered in Add a job instead.
    */
   autoStartClip: boolean
+  /**
+   * Keep Shortlist running in the notification area when its window is closed (Windows). The icon's menu opens
+   * the window or quits. Off: closing the window quits, as before.
+   */
+  runInBackground: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true }
+export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true }
 
 export interface AppInfo {
   name: string
   version: string
+  /** The short code of the source this build was made from (empty if unknown). */
+  build: string
+  /** An installed app, not one started from the source folder. */
+  packaged: boolean
   platform: 'win32' | 'darwin' | 'linux' | 'other'
 }
 
@@ -234,6 +243,7 @@ export function cleanSettings(input: unknown, base: Settings = DEFAULT_SETTINGS)
   if (typeof raw.setupDone === 'boolean') out.setupDone = raw.setupDone
   if (typeof raw.updateCheck === 'boolean') out.updateCheck = raw.updateCheck
   if (typeof raw.autoStartClip === 'boolean') out.autoStartClip = raw.autoStartClip
+  if (typeof raw.runInBackground === 'boolean') out.runInBackground = raw.runInBackground
   if (typeof raw.engine === 'string' && (RUN_ENGINES as readonly string[]).includes(raw.engine)) out.engine = raw.engine as Settings['engine']
   return out
 }

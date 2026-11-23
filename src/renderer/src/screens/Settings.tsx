@@ -8,6 +8,7 @@ import type { ToolCheck } from '../../../shared/health'
 import { RELEASES_PAGE, type UpdateStatus } from '../../../shared/updates'
 import { SOURCES, MAX_SLOT, type Source } from '../../../shared/slots'
 import { WorkspacePanel } from '../components/WorkspacePanel'
+import { versionLabel } from '../../../shared/version'
 import { ClipperPanel } from '../components/ClipperPanel'
 
 const THEMES: { id: ThemeChoice; key: string }[] = [
@@ -170,6 +171,33 @@ export function Settings({ settings, onChange, workspace, onWorkspace, engines, 
 
       <ClipperPanel settings={settings} onChange={onChange} />
 
+      <section className="sl-tile panel" aria-labelledby="background-title">
+        <h2 id="background-title" className="sl-t-title">
+          {t('settings.backgroundTitle')}
+        </h2>
+        <div className="setting-row">
+          <span className="sl-col">
+            <span id="background-label" className="setting-row__label">
+              {t('settings.background', { name: info?.name ?? '' })}
+            </span>
+            <span className="sl-t-sm">
+              {info && info.platform !== 'win32'
+                ? t('settings.backgroundUnavailable')
+                : t(settings.runInBackground ? 'settings.backgroundOn' : 'settings.backgroundOff', { name: info?.name ?? '' })}
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            className="sl-switch"
+            aria-checked={info?.platform === 'win32' && settings.runInBackground}
+            aria-labelledby="background-label"
+            disabled={!info || info.platform !== 'win32'}
+            onClick={() => onChange({ runInBackground: !settings.runInBackground })}
+          />
+        </div>
+      </section>
+
       <section className="sl-tile panel">
         <h2 className="sl-t-title">{t('settings.appearance')}</h2>
         <fieldset className="choices">
@@ -217,7 +245,7 @@ export function Settings({ settings, onChange, workspace, onWorkspace, engines, 
         </div>
         <div className="setting-row">
           <span className="sl-col">
-            {info && <span className="setting-row__label">{t('settings.version', { name: info.name, version: info.version })}</span>}
+            {info && <span className="setting-row__label">{t('settings.version', { name: info.name, version: versionLabel(info) })}</span>}
             {update?.latest && <span className="sl-t-sm">{t('updates.banner', { version: update.latest.version })}</span>}
           </span>
           <button type="button" className="sl-btn" onClick={() => void window.shortlist.openLink(update?.latest?.url ?? RELEASES_PAGE)}>

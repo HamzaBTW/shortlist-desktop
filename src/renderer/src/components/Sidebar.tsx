@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APP_NAME } from '../../../shared/app-info'
+import type { AppInfo } from '../../../shared/ipc'
+import { versionLabel } from '../../../shared/version'
 import mark from '../assets/shortlist-mark.svg'
 import type { Job } from '../jobs'
 
@@ -18,6 +21,10 @@ interface SidebarProps {
 }
 
 export function Sidebar({ route, onNavigate, guide, onGuideChange, activeJob, onOpenJob, settingsAttention }: SidebarProps) {
+  const [info, setInfo] = useState<AppInfo | null>(null)
+  useEffect(() => {
+    void window.shortlist.appInfo().then(setInfo)
+  }, [])
   const { t } = useTranslation()
 
   return (
@@ -83,6 +90,11 @@ export function Sidebar({ route, onNavigate, guide, onGuideChange, activeJob, on
           onClick={() => onGuideChange(!guide)}
         />
       </div>
+      {info && (
+        <span className="app-version sl-t-sm" title={`${info.name} ${versionLabel(info)}`}>
+          {versionLabel(info)}
+        </span>
+      )}
     </aside>
   )
 }
