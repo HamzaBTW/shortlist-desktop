@@ -15,6 +15,7 @@ test('keeps valid values', () => {
     updateCheck: true,
     autoStartClip: true,
     runInBackground: true,
+    browserLink: false,
     engine: 'claude-code'
   })
 })
@@ -40,8 +41,8 @@ test('drops unknown keys and bad values', () => {
 })
 
 test('a patch only changes what it names', () => {
-  const base = { theme: 'light-relax' as const, guide: false, askEveryChange: true, askWeb: false, autoApprove: false, fitView: 'short' as const, slots: DEFAULT_SETTINGS.slots, setupDone: false, updateCheck: true, engine: 'claude-code' as const, autoStartClip: true, runInBackground: true }
-  assert.deepEqual(cleanSettings({ guide: true }, base), { theme: 'light-relax', guide: true, askEveryChange: true, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SETTINGS.slots, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true })
+  const base = { theme: 'light-relax' as const, guide: false, askEveryChange: true, askWeb: false, autoApprove: false, fitView: 'short' as const, slots: DEFAULT_SETTINGS.slots, setupDone: false, updateCheck: true, engine: 'claude-code' as const, autoStartClip: true, runInBackground: true, browserLink: false }
+  assert.deepEqual(cleanSettings({ guide: true }, base), { theme: 'light-relax', guide: true, askEveryChange: true, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SETTINGS.slots, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true, browserLink: false })
 })
 
 test('the engine is one of the two run engines; anything else keeps the current one', () => {

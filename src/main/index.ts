@@ -1,16 +1,15 @@
 import { app, BrowserWindow, Menu, nativeTheme, session } from 'electron'
-import { createHash } from 'node:crypto'
-import { userInfo } from 'node:os'
 import path from 'node:path'
 import { APP_NAME } from '../shared/app-info'
 import type { ClipOffer } from '../shared/clip'
-import { handoffName } from '../shared/handoff'
 import { Channels } from '../shared/ipc'
 import icon from '../../build/icon.png?asset'
 import { applyNativeTheme, closeStore, registerIpc } from './ipc'
 import { registerSchemePrivileges, serveRenderer } from './protocol'
 import { APP_ORIGIN, DEV_SERVER_URL, guardWebContents, hardenSession } from './security'
 import { loadSettings } from './settings'
+import { applyBrowserLink } from './browser-link'
+import { handoffPipeName } from './handoff-name'
 import { handoffAddress, setPending, startHandoffServer, type HandoffServer } from './handoff'
 import { allowMiniWindow, closeMiniWindow } from './mini-window'
 import { applyTray, hideInsteadOfClose } from './tray'
@@ -44,15 +43,7 @@ function onHandoff(offer: ClipOffer): void {
 }
 
 async function startHandoff(): Promise<void> {
-  // A development build gets its own pipe, so it never takes the installed app's.
-  const scope = app.isPackaged ? '' : createHash('sha1').update(app.getPath('userData')).digest('hex').slice(0, 10)
-  let user = 'user'
-  try {
-    user = userInfo().username
-  } catch {
-    // keep the plain name
-  }
-  const address = handoffAddress(handoffName(user, scope), app.getPath('userData'))
+  const address = handoffAddress(handoffPipeName(), app.getPath('userData'))
   handoffServer = await startHandoffServer({ address, onOffer: onHandoff })
 }
 
@@ -110,6 +101,8 @@ app.whenReady().then(() => {
   registerIpc()
   createWindow()
   void startHandoff()
+  // With the switch on, repair the browser entries at every start (the app may have been moved or reinstalled).
+  if (loadSettings().browserLink) void applyBrowserLink(true)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

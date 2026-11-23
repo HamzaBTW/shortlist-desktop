@@ -56,9 +56,14 @@ export interface Settings {
    * the window or quits. Off: closing the window quits, as before.
    */
   runInBackground: boolean
+  /**
+   * Let the browser button start Shortlist and hand it the job (Windows). Writes a small helper launcher and one
+   * registry entry per browser under the current user; turning it off removes them. Off by default.
+   */
+  browserLink: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true }
+export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true, browserLink: false }
 
 export interface AppInfo {
   name: string
@@ -120,6 +125,7 @@ export const Channels = {
   handoffTake: 'handoff:take',
   clipperReveal: 'clipper:reveal',
   windowShowMain: 'window:showMain',
+  browserLinkStatus: 'browserLink:status',
   documentsFor: 'documents:for',
   documentsOpen: 'documents:open',
   outcomeRecord: 'outcome:record',
@@ -214,6 +220,8 @@ export interface ShortlistApi {
   onHandoff(listener: () => void): () => void
   /** Brings the main window forward (it may be hidden: the small window can be the only one showing). */
   showMainWindow(): Promise<boolean>
+  /** Whether the browser entries are really in place (read from the registry), for the Settings switch. */
+  browserLinkStatus(): Promise<{ available: boolean; registered: boolean }>
   /** Shows the browser button's folder (the extension to load in the browser). false if it is missing. */
   revealClipper(): Promise<boolean>
   /** The PDFs a job drafted (recorded ones, else matched by company and role). Read-only. */
@@ -244,6 +252,7 @@ export function cleanSettings(input: unknown, base: Settings = DEFAULT_SETTINGS)
   if (typeof raw.updateCheck === 'boolean') out.updateCheck = raw.updateCheck
   if (typeof raw.autoStartClip === 'boolean') out.autoStartClip = raw.autoStartClip
   if (typeof raw.runInBackground === 'boolean') out.runInBackground = raw.runInBackground
+  if (typeof raw.browserLink === 'boolean') out.browserLink = raw.browserLink
   if (typeof raw.engine === 'string' && (RUN_ENGINES as readonly string[]).includes(raw.engine)) out.engine = raw.engine as Settings['engine']
   return out
 }

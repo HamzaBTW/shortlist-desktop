@@ -23,6 +23,7 @@ import { cleanRequest, recordOutcome } from './outcome-record'
 import { Store } from './store'
 import { readTracker } from './tracker'
 import { emptySearch, readSeen } from './seen'
+import { applyBrowserLink, browserLinkAvailable, browserLinkRegistered } from './browser-link'
 import { applyTray } from './tray'
 import { showMain } from './windows'
 import path from 'node:path'
@@ -72,12 +73,18 @@ export function registerIpc(): void {
 
   handle(Channels.settingsGet, () => loadSettings())
 
-  handle(Channels.settingsSet, (_event, patch) => {
-    const next = saveSettings(patch)
+  handle(Channels.settingsSet, async (_event, patch) => {
+    const before = loadSettings()
+    let next = saveSettings(patch)
     applyNativeTheme(next)
     applyTray(next)
+    if (next.browserLink !== before.browserLink) {
+      // The switch stays on only if the browser entries really went in; the screen reads the result back.
+      if (!(await applyBrowserLink(next.browserLink)) && next.browserLink) next = saveSettings({ browserLink: false })
+    }
     return next
   })
+  handle(Channels.browserLinkStatus, async () => ({ available: browserLinkAvailable, registered: await browserLinkRegistered() }))
 
   handle(Channels.workspaceGet, () => currentWorkspace())
   handle(Channels.workspaceChoose, (event) => chooseWorkspace(BrowserWindow.fromWebContents(event.sender)))

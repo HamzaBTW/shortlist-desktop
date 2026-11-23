@@ -184,6 +184,12 @@
     "auto": "Open the small window when a job is copied",
     "autoOn": "On: when you copy a job with the button and come back to Shortlist, a small window stays on top and asks whether to check how well the job fits you. Nothing is drafted until you say so. If another job is running, the window says so and the job can be stored for later.",
     "autoOff": "Off: the copied job is offered in Add a job and waits until you press Use this job.",
+    "link": "Open Shortlist from the browser button",
+    "linkOff": "Off: the button only copies the job. You switch to Shortlist yourself.",
+    "linkOn": "On: the button hands the job straight to Shortlist, and starts Shortlist if it isn't running. To do this, Shortlist adds a small launcher file in its data folder and one entry for Brave and Chrome in your Windows user settings. Nothing is sent over the internet. Turning this off removes both.",
+    "linkBroken": "On, but the browser entry is missing. Turn this off and on again to repair it.",
+    "linkUnavailable": "Not available yet on this system.",
+    "linkFailed": "Couldn't turn this on. Nothing was changed. The button still copies the job.",
     "note": "Your browser may warn about extensions loaded this way. That is normal. If you uninstall Shortlist, remove the button from your browser too.",
     "reveal": "Show the folder",
     "missing": "The button's folder wasn't found. Reinstall Shortlist, or download it again from the project page."

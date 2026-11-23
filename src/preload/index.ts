@@ -48,6 +48,7 @@ const api: ShortlistApi = {
     }
   },
   showMainWindow: () => ipcRenderer.invoke(Channels.windowShowMain),
+  browserLinkStatus: () => ipcRenderer.invoke(Channels.browserLinkStatus),
   revealClipper: () => ipcRenderer.invoke(Channels.clipperReveal),
   documentsFor: (request) => ipcRenderer.invoke(Channels.documentsFor, request),
   openDocument: (path, reveal) => ipcRenderer.invoke(Channels.documentsOpen, { path, reveal }),

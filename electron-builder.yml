@@ -17,6 +17,9 @@ extraResources:
   # browser can read it from a normal folder.
   - from: extension/shortlist-clipper
     to: extension
+  # The helper the browser starts for the browser button (Windows; only used if the person turns it on).
+  - from: helper
+    to: helper
 
 # Turn off Electron features this app never uses, so they can't be abused.
 electronFuses:
@@ -40,6 +43,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
+  include: build/installer.nsh
 
 mac:
   target: dmg
