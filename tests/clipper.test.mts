@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import { clipOffer, parseClip } from '../src/shared/clip.ts'
+import { CLIPPER_EXTENSION_ID, NATIVE_HOST_NAME } from '../src/shared/native-host.ts'
 
 const DIR = new URL('../extension/shortlist-clipper/', import.meta.url)
 const read = (name: string): string => readFileSync(new URL(name, DIR), 'utf8')
@@ -44,19 +46,20 @@ const FULL = {
 }
 const LOC = { hostname: 'ae.indeed.com', href: 'https://ae.indeed.com/viewjob?jk=1908d2256c8e5456&utm_campaign=google_jobs_apply&utm_source=google_jobs_apply&utm_medium=organic' }
 
-test('the manifest asks for exactly three permissions and nothing that reaches other sites', () => {
+test('the manifest asks for exactly four permissions and nothing that reaches other sites', () => {
   const m = JSON.parse(read('manifest.json')) as Record<string, unknown>
   assert.equal(m.manifest_version, 3)
-  assert.deepEqual(m.permissions, ['activeTab', 'scripting', 'clipboardWrite'])
+  // nativeMessaging: only to talk to the Shortlist app's own helper on this computer (see link.js).
+  assert.deepEqual(m.permissions, ['activeTab', 'scripting', 'clipboardWrite', 'nativeMessaging'])
   for (const key of ['host_permissions', 'optional_host_permissions', 'optional_permissions', 'content_scripts', 'background', 'web_accessible_resources', 'externally_connectable', 'content_security_policy', 'update_url', 'commands', 'declarative_net_request']) {
     assert.ok(!(key in m), `the manifest must not have ${key}`)
   }
   assert.deepEqual((m.action as { default_popup: string }).default_popup, 'popup.html')
-  for (const file of ['popup.html', 'popup.js', 'popup.css', 'capture.js', 'icon.png']) assert.ok(existsSync(new URL(file, DIR)), `${file} exists`)
+  for (const file of ['popup.html', 'popup.js', 'link.js', 'popup.css', 'capture.js', 'icon.png']) assert.ok(existsSync(new URL(file, DIR)), `${file} exists`)
 })
 
 test('the extension makes no network request and builds no markup from page text', () => {
-  for (const file of ['capture.js', 'popup.js']) {
+  for (const file of ['capture.js', 'popup.js', 'link.js']) {
     const code = read(file)
     for (const banned of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /sendBeacon/, /\beval\s*\(/, /new Function/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /importScripts/, /chrome\.storage/, /chrome\.runtime\.sendMessage/, /chrome\.tabs\.create/]) {
       assert.ok(!banned.test(code), `${file} must not use ${banned}`)
@@ -284,4 +287,142 @@ test('the page report holds structure and lengths, not the posting or the addres
   assert.ok(!report.includes('private account'), 'elements unrelated to the job are left out')
   for (const line of report.split('\n')) assert.ok(line.length < 260, 'lines stay short')
   assert.equal(capture.report(doc, { hostname: 'example.com', pathname: '/' }), 'Not an Indeed page.')
+})
+
+interface Link {
+  HOST: string
+  classify(reply: unknown, error?: string): string
+  send(runtime: unknown, clip: string, opts?: { timeoutMs?: number; slowMs?: number; onSlow?: () => void }): Promise<{ state: string; started: boolean }>
+}
+const link = createRequire(import.meta.url)('../extension/shortlist-clipper/link.js') as Link
+
+test('the manifest key fixes the extension ID the app puts in the helper registration', () => {
+  const m = JSON.parse(read('manifest.json')) as { key: string }
+  const der = Buffer.from(m.key, 'base64')
+  const id = [...createHash('sha256').update(der).digest().subarray(0, 16)].map((b) => String.fromCharCode(97 + (b >> 4)) + String.fromCharCode(97 + (b & 15))).join('')
+  assert.equal(id, CLIPPER_EXTENSION_ID)
+  assert.match(CLIPPER_EXTENSION_ID, /^[a-p]{32}$/)
+})
+
+test('the extension and the app use the same helper name, and it is a valid native host name', () => {
+  assert.equal(link.HOST, NATIVE_HOST_NAME)
+  assert.match(NATIVE_HOST_NAME, /^[a-z0-9_]+(\.[a-z0-9_]+)*$/)
+  assert.ok(read('popup.js').includes('__shortlistLink.send(chrome.runtime'), 'the popup only talks to the helper through link.js')
+  assert.ok(!/sendNativeMessage/.test(read('popup.js') + read('capture.js')), 'only link.js calls sendNativeMessage')
+})
+
+test('what the helper says decides what the person is told', () => {
+  assert.equal(link.classify({ ok: true, started: false }), 'sent')
+  assert.equal(link.classify({ ok: true, started: true }), 'sent')
+  assert.equal(link.classify({ ok: false }), 'refused')
+  assert.equal(link.classify(undefined), 'silent')
+  assert.equal(link.classify('ok'), 'silent')
+  assert.equal(link.classify(undefined, 'Specified native messaging host not found.'), 'notOn')
+  assert.equal(link.classify(undefined, 'Access to the specified native messaging host is forbidden.'), 'notOn')
+  assert.equal(link.classify(undefined, 'Native host has exited.'), 'silent')
+})
+
+/** A fake chrome.runtime whose helper answers after a delay (or never, or with an error). */
+function runtime(answer: { reply?: unknown; error?: string; after?: number; never?: boolean }, seen: { host?: string; message?: unknown } = {}) {
+  const rt: { lastError?: { message: string }; sendNativeMessage: (h: string, m: unknown, cb: (r?: unknown) => void) => void } = {
+    sendNativeMessage(host, message, cb) {
+      seen.host = host
+      seen.message = message
+      if (answer.never) return
+      setTimeout(() => {
+        rt.lastError = answer.error ? { message: answer.error } : undefined
+        cb(answer.reply)
+        rt.lastError = undefined
+      }, answer.after ?? 0)
+    }
+  }
+  return rt
+}
+
+test('the job goes to the helper by name as one clip message, and the answer comes back', async () => {
+  const seen: { host?: string; message?: unknown } = {}
+  const r = await link.send(runtime({ reply: { ok: true, started: true } }, seen), 'a clip block')
+  assert.deepEqual(r, { state: 'sent', started: true })
+  assert.equal(seen.host, NATIVE_HOST_NAME)
+  assert.deepEqual(seen.message, { type: 'clip', text: 'a clip block' })
+})
+
+test('no helper registered means the link is not turned on', async () => {
+  assert.equal((await link.send(runtime({ error: 'Specified native messaging host not found.' }), 'x')).state, 'notOn')
+  assert.equal((await link.send(undefined, 'x')).state, 'notOn')
+  assert.equal((await link.send({}, 'x')).state, 'notOn')
+})
+
+test('a refusal is reported, and a helper that never answers times out; a slow start is announced once', async () => {
+  assert.equal((await link.send(runtime({ reply: { ok: false } }), 'x')).state, 'refused')
+  let slow = 0
+  const r = await link.send(runtime({ never: true }), 'x', { timeoutMs: 120, slowMs: 30, onSlow: () => slow++ })
+  assert.equal(r.state, 'silent')
+  assert.equal(slow, 1)
+  slow = 0
+  assert.equal((await link.send(runtime({ reply: { ok: true }, after: 80 }), 'x', { timeoutMs: 500, slowMs: 20, onSlow: () => slow++ })).state, 'sent')
+  assert.equal(slow, 1)
+  slow = 0
+  await link.send(runtime({ reply: { ok: true } }), 'x', { slowMs: 20, onSlow: () => slow++ })
+  await new Promise((done) => setTimeout(done, 60))
+  assert.equal(slow, 0, 'an answer cancels the slow notice')
+})
+
+/** Runs popup.js against a fake browser and returns what the person would see at the end (and on the way). */
+async function runPopup(helper: { reply?: unknown; error?: string; after?: number; never?: boolean }, copyWorks = true) {
+  const { runInNewContext } = await import('node:vm')
+  const node = () => ({ textContent: '', className: '', hidden: true, onclick: null as null | (() => void), listeners: {} as Record<string, () => void>, addEventListener(e: string, f: () => void) { this.listeners[e] = f } })
+  const els = { status: node(), detail: node(), report: node(), again: node() }
+  const shown: string[] = []
+  const hook = (el: ReturnType<typeof node>) => new Proxy(el, { set(t, k, v) { (t as Record<string | symbol, unknown>)[k] = v; if (k === 'textContent' && t === els.status) shown.push(String(v)); return true } })
+  const statusEl = hook(els.status)
+  const page = { ok: true, clip: 'CLIP', summary: { title: 'Data Analyst', company: 'Acme', location: 'Dubai', chars: 4310, from: { company: 'page', location: 'page', description: 'page' } } }
+  const rt = runtime(helper)
+  const sandbox = {
+    document: { getElementById: (id: string) => (id === 'status' ? statusEl : id === 'detail' ? els.detail : id === 'report' ? els.report : els.again), createElement: () => ({ select() {}, remove() {} }), body: { appendChild() {} }, execCommand: () => false },
+    navigator: { clipboard: { writeText: async () => { if (!copyWorks) throw new Error('no') } } },
+    chrome: {
+      tabs: { query: async () => [{ id: 1 }] },
+      scripting: { executeScript: async (o: { files?: string[] }) => (o.files ? [] : [{ result: page }]) },
+      runtime: rt
+    },
+    globalThis: undefined as unknown,
+    setTimeout, clearTimeout, Promise, String, Boolean, Array
+  }
+  sandbox.globalThis = sandbox
+  runInNewContext(read('link.js'), sandbox)
+  runInNewContext(read('popup.js'), sandbox)
+  await new Promise((done) => setTimeout(done, 400))
+  return { shown, status: els.status.textContent, detail: els.detail.textContent, againHidden: els.again.hidden, again: els.again }
+}
+
+test('popup: sent when Shortlist takes the job', async () => {
+  const r = await runPopup({ reply: { ok: true, started: false } })
+  assert.equal(r.status, 'Sent: Data Analyst')
+  assert.deepEqual(r.shown.slice(0, 1), ['Sending to Shortlist…'])
+  assert.match(r.detail, /Shortlist is showing it/)
+  assert.equal(r.againHidden, true)
+})
+
+test('popup: link not turned on keeps the old way and says how to turn it on', async () => {
+  const r = await runPopup({ error: 'Specified native messaging host not found.' })
+  assert.equal(r.status, 'Copied: Data Analyst')
+  assert.match(r.detail, /Now switch to Shortlist/)
+  assert.match(r.detail, /Open Shortlist from the browser button/)
+  assert.equal(r.againHidden, true)
+})
+
+test('popup: a refusal and a helper that stops without a reply offer Send again', async () => {
+  const refused = await runPopup({ reply: { ok: false } })
+  assert.equal(refused.status, "Shortlist didn't take this job.")
+  assert.equal(refused.againHidden, false)
+  const silent = await runPopup({ error: 'Native host has exited.' })
+  assert.equal(silent.status, "▲ Shortlist didn't answer in time.")
+  assert.match(silent.detail, /The job is copied/)
+  assert.equal(silent.againHidden, false)
+})
+
+test('popup: if the clipboard fails and the link does not work, it says so', async () => {
+  assert.equal((await runPopup({ error: 'Specified native messaging host not found.' }, false)).status, "Couldn't copy to the clipboard. Click the button again.")
+  assert.equal((await runPopup({ reply: { ok: true } }, false)).status, 'Sent: Data Analyst')
 })

@@ -6,6 +6,7 @@
 var statusEl = document.getElementById('status')
 var detailEl = document.getElementById('detail')
 var reportBtn = document.getElementById('report')
+var againBtn = document.getElementById('again')
 var tabId = null
 
 var MESSAGES = {
@@ -66,15 +67,43 @@ async function main() {
   }
   if (!result) return show(MESSAGES.failed)
   if (!result.ok) return show(MESSAGES[result.reason] || MESSAGES.failed)
-  if (!(await copy(result.clip))) return show(MESSAGES.copyFailed)
+  var copied = await copy(result.clip)
   var s = result.summary
-  var lines = [
-    found('Company', s.company, s.from.company),
-    found('Place', s.location, s.from.location),
-    s.chars + ' characters of job text ' + (SOURCE[s.from.description] || '')
-  ]
+  var lines =
+    [
+      found('Company', s.company, s.from.company),
+      found('Place', s.location, s.from.location),
+      s.chars + ' characters of job text ' + (SOURCE[s.from.description] || '')
+    ].join(' · ') + '.'
   var warn = s.company ? '' : ' The company was not found, so check the posting names it.'
-  show('Copied: ' + s.title, lines.join(' · ') + '.' + warn + ' Now switch to Shortlist.', true)
+  await deliver(result.clip, s.title, lines + warn, copied)
+}
+
+/** The job is on the clipboard; now try the link to the app, and say what happened. */
+async function deliver(clip, title, lines, copied) {
+  againBtn.hidden = true
+  show('Sending to Shortlist…', '')
+  var answer = await globalThis.__shortlistLink.send(chrome.runtime, clip, {
+    onSlow: function () {
+      show('Starting Shortlist…', title + ' is on its way. A small window opens in a few seconds.')
+    }
+  })
+  if (answer.state === 'sent') return show('Sent: ' + title, lines + ' Shortlist is showing it.', true)
+  // Not sent: the clipboard is the way, so it must have worked.
+  if (!copied) return show(MESSAGES.copyFailed)
+  if (answer.state === 'notOn') {
+    return show(
+      'Copied: ' + title,
+      lines + ' Now switch to Shortlist. To have this button open Shortlist for you, turn on "Open Shortlist from the browser button" in Shortlist’s Settings.',
+      true
+    )
+  }
+  againBtn.hidden = false
+  againBtn.onclick = function () {
+    deliver(clip, title, lines, copied)
+  }
+  if (answer.state === 'refused') return show("Shortlist didn't take this job.", 'The job is copied. Open Shortlist and add it from Add a job, or send it again.')
+  show("▲ Shortlist didn't answer in time.", 'The job is copied. Open Shortlist and it will offer it, or send it again.')
 }
 
 reportBtn.addEventListener('click', async function () {
