@@ -61,3 +61,21 @@ several JobPosting entries is refused (`several`). No new browser permission was
 clicked). The app keeps a cleaned https link for any site (no login part, tracking parameters and fragment removed, local/private hosts
 and over-long links dropped); the link is only for opening the posting later, never fetched, never sent to the AI. LinkedIn and Glassdoor
 are not special-cased: their pages work through the same two routes, and the README warns that their terms are stricter.
+
+## Update 2026-11-23: direct send, small window, background icon (Windows)
+- **Direct send** (Settings switch, off by default): the popup can hand the job to the app instead of only copying it. Browsers allow this only through
+  native messaging, so the extension gained `nativeMessaging` and a small PowerShell helper (`helper/shortlist-host.ps1`) forwards one message over a
+  Windows named pipe to the app, starting the app if needed. Chosen over a `shortlist://` link, which any web page could trigger; the host file names
+  exactly one extension ID. Everything it adds (registry entries, files) is per Windows user and removed by the switch and the uninstaller.
+- **Small window:** a copied job opens a compact always-on-top second window, so the main window stays usable.
+- **Background icon:** closing the window can keep the app running so a click in the browser has something to reach. Off = closing quits.
+- Revisit when: a second Windows user needs checking (pipe access), a store listing changes the extension ID, or macOS/Linux support is wanted.
+
+## Update 2026-11-25: last resort for careers pages with no structured data
+Some small careers pages publish no `JobPosting` data, so the button needed a selection every time. This loosens "never guess which
+part is the job", agreed by the user. Used only when there is no structured data at all, no selection, and the site is not Indeed,
+LinkedIn or Glassdoor. All must hold: exactly one `<article>` holds the page's `h1` (or is labelled by it), it has a job-ad section
+heading, and it has wording about applying. The live page is read (not a copy), leaving out forms, controls, dialogs and hidden text;
+text inside an application form is therefore lost, even when it states a condition of the job. The popup says the text came from the
+page's main block. No app or clip-format change: a copied or sent job only opens the question, and a run starts when the person says yes.
+Checked on one real careers page (read) and four non-job pages of the same site (refused). Revisit if a wrong page is ever copied.

@@ -603,3 +603,91 @@ test('Glassdoor: company and place come from the header\'s own elements when the
   assert.deepEqual([r.summary.company, r.summary.location], ['Apple', 'Cupertino, CA'])
   assert.deepEqual([r.summary.from.company, r.summary.from.location], ['page', 'page'])
 })
+
+// The last resort: the one <article> that is clearly this page's job ad.
+interface FakeNode {
+  nodeType: number
+  tagName: string
+  id: string
+  className: string
+  children: FakeNode[]
+  childNodes: FakeNode[]
+  textContent: string
+  innerText: string
+  getAttribute(n: string): string | null
+  querySelectorAll(selector: string): FakeNode[]
+}
+function tag(name: string, content: string | FakeNode[], attrs: Record<string, string> = {}): FakeNode {
+  const kids = typeof content === 'string' ? [] : content
+  const own = typeof content === 'string' ? content : kids.map((k) => k.textContent).join('\n')
+  const node: FakeNode = {
+    nodeType: 1,
+    tagName: name.toUpperCase(),
+    id: attrs.id ?? '',
+    className: attrs.class ?? '',
+    children: kids,
+    childNodes: typeof content === 'string' ? [{ nodeType: 3, textContent: content } as FakeNode] : kids,
+    textContent: own,
+    innerText: own,
+    getAttribute: (n) => attrs[n] ?? null,
+    querySelectorAll: (selector) => {
+      const names = selector.split(',').map((s) => s.trim().toUpperCase())
+      return kids.flatMap((k) => [...(names.includes(k.tagName) ? [k] : []), ...k.querySelectorAll(selector)])
+    }
+  }
+  return node
+}
+function articleDoc(...articles: FakeNode[]) {
+  const root = tag('body', articles)
+  return {
+    title: 'AI Intern | Acme',
+    querySelector: () => null,
+    querySelectorAll: (selector: string) => root.querySelectorAll(selector)
+  }
+}
+const jobArticle = (heading = 'What you’ll do', extra: FakeNode[] = []) =>
+  tag('article', [
+    tag('h1', 'AI Intern', { id: 'job-title' }),
+    tag('p', 'Remote, U.S. only'),
+    tag('h2', heading),
+    tag('p', DESCRIPTION),
+    tag('section', [
+      tag('p', 'Apply for this role. We are an equal opportunity employer.'),
+      tag('form', [tag('label', 'Full name'), tag('p', 'Leave this field empty')])
+    ]),
+    ...extra
+  ])
+
+test('with no structured data or selection, the one job ad article is read without its form or hidden text', () => {
+  const hidden = [
+    tag('p', 'SECRET-CLASS', { class: 'cost-review__sr' }),
+    tag('p', 'SECRET-TRAP', { class: 'job__trap' }),
+    tag('p', 'SECRET-ATTR', { hidden: '' }),
+    tag('div', [tag('span', 'SECRET-ARIA', { 'aria-hidden': 'true' })]),
+    tag('button', 'SECRET-BUTTON')
+  ]
+  const r = capture.readPage(articleDoc(jobArticle(undefined, hidden)), CAREERS, '')
+  assert.ok(r.ok)
+  assert.equal(r.summary.title, 'AI Intern')
+  assert.equal(r.summary.from.description, 'block')
+  const clip = parseClip(r.clip)
+  assert.ok(clip)
+  assert.match(clip.description, /Remote, U\.S\. only/)
+  assert.match(clip.description, /equal opportunity employer/)
+  assert.doesNotMatch(clip.description, /SECRET|Full name|Leave this field empty/)
+})
+
+test('an article is not read when it is not clearly the job ad', () => {
+  const refused = { ok: false, reason: 'noDescription' }
+  // A blog post: no job-ad section heading.
+  assert.deepEqual(capture.readPage(articleDoc(jobArticle('Why outsourcing works')), CAREERS, ''), refused)
+  // Nothing says how to apply.
+  const noApply = tag('article', [tag('h1', 'AI Intern'), tag('h2', 'Requirements'), tag('p', DESCRIPTION)])
+  assert.deepEqual(capture.readPage(articleDoc(noApply), CAREERS, ''), refused)
+  // Two candidates: no way to know which one is meant.
+  assert.deepEqual(capture.readPage(articleDoc(jobArticle(), jobArticle()), CAREERS, ''), refused)
+  // LinkedIn and Glassdoor never use this route.
+  for (const hostname of ['www.linkedin.com', 'www.glassdoor.com']) {
+    assert.deepEqual(capture.readPage(articleDoc(jobArticle()), { hostname, href: `https://${hostname}/x` }, ''), refused, hostname)
+  }
+})

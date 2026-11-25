@@ -8,7 +8,8 @@
 //
 // Two readers: Indeed pages use the selectors below (best effort: Indeed's markup changes); every other
 // job page (a company's careers page, a job board) is read from the page's structured JobPosting data or
-// from the text the person selected, never from guessed selectors and never from the whole page.
+// from the text the person selected; failing both, from the one <article> that is clearly the job ad
+// (see byArticle). Never from guessed selectors and never from the whole page.
 // On Indeed, the selectors are best effort. Selecting the job description
 // with the mouse before clicking always works, and report() lists what the page really contains so the
 // selectors can be corrected.
@@ -391,7 +392,82 @@
     return { ok: true, clip: clip, summary: { title: title, company: company, location: where, chars: description.length, from: from } }
   }
 
-  /** A job page that is not Indeed: structured data, or what the person selected. */
+  // The last resort for a careers page with no structured data and no selection: the one <article> that
+  // is clearly this page's job ad. These parts of it are never the ad.
+  var NOT_AD_TAG = /^(?:FORM|DIALOG|BUTTON|INPUT|TEXTAREA|SELECT|LABEL|NAV|SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|IFRAME)$/
+  // Class names that mark text a person never sees (screen-reader text, spam traps).
+  var HIDDEN_CLASS = /(?:^|[\s_-])(?:sr-only|sr|visually-?hidden|screen-reader(?:-only|-text)?|honeypot|trap)(?=$|\s)/i
+  // A job ad has at least one of these section headings, and says somewhere how to apply.
+  var JOB_HEADING = /^(?:(?:key |your |main )?responsibilities|(?:job |minimum |preferred )?requirements|(?:minimum |preferred )?qualifications|what you(?:['’]ll| will)(?: be)? do(?:ing)?|what you(?:['’]ll)? (?:need|bring)|who you are|what we(?:['’]re| are) looking for|about (?:the|this) (?:role|job|position|opportunity)|the role|your role|job description|skills(?: and experience| required)?)\s*:?$/i
+  // A bare "applications" is not enough: writing about software is full of it.
+  var APPLY_WORD = /\b(?:how to apply|to apply|apply (?:now|today|here|online|by)|apply (?:for|to) (?:this|the|our)|(?:interested in )applying|your application|submit (?:an |your )?application|applicants)\b/i
+
+  /** Not part of the ad: a form or control, or something the page does not show. */
+  function leftOut(el, view) {
+    if (NOT_AD_TAG.test(String(el.tagName || '').toUpperCase())) return true
+    var attr = function (name) { return el.getAttribute ? el.getAttribute(name) : null }
+    if (attr('hidden') !== null || attr('aria-hidden') === 'true') return true
+    if (HIDDEN_CLASS.test(String(typeof el.className === 'string' ? el.className : ''))) return true
+    var style = view && view.getComputedStyle ? view.getComputedStyle(el) : null
+    if (!style) return false
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0' || style.fontSize === '0px') return true
+    if (style.position !== 'absolute' && style.position !== 'fixed') return false
+    // Pushed off the page, or shrunk and clipped to nothing.
+    if (parseFloat(style.left) <= -999 || parseFloat(style.top) <= -999) return true
+    return style.overflow === 'hidden' && parseFloat(style.width) <= 1 && parseFloat(style.height) <= 1
+  }
+
+  /**
+   * The element's visible text without the left-out parts. It reads the live page (a detached copy has
+   * no layout, so it would lose line breaks and bring hidden text back): a part with nothing to leave
+   * out is taken whole, otherwise its children are read one by one.
+   */
+  function adText(el, view) {
+    function dirty(node) {
+      return Array.prototype.some.call(node.children || [], function (kid) { return leftOut(kid, view) || dirty(kid) })
+    }
+    function read(node) {
+      if (!dirty(node)) return textOf(node)
+      var out = ''
+      Array.prototype.forEach.call(node.childNodes || [], function (kid) {
+        if (kid.nodeType === 3) {
+          out += String(kid.textContent || '').replace(/\s+/g, ' ')
+        } else if (kid.nodeType === 1 && !leftOut(kid, view)) {
+          var style = view && view.getComputedStyle ? view.getComputedStyle(kid) : null
+          var text = read(kid)
+          if (!text) return
+          out += style && /^inline/.test(style.display) ? text : '\n' + text + '\n'
+        }
+      })
+      return out.replace(/[ \t]*\n[ \t]*/g, '\n').trim()
+    }
+    return read(el)
+  }
+
+  /**
+   * { title, text } from the page's job ad block, or null. All must hold: exactly one <article> holds the
+   * page heading (or is labelled by it), it has a job-ad section heading, and it says how to apply.
+   */
+  function byArticle(doc) {
+    var h1s = all(doc, 'h1')
+    var matches = []
+    all(doc, 'article').forEach(function (article) {
+      var label = article.getAttribute && article.getAttribute('aria-labelledby')
+      var inside = all(article, 'h1')
+      var named = h1s.filter(function (h) { return label && h.id === label })[0]
+      var heading = named || (inside.length === 1 ? inside[0] : null)
+      if (heading) matches.push({ article: article, heading: heading })
+    })
+    if (matches.length !== 1) return null
+    var article = matches[0].article
+    var isJobAd = all(article, 'h2, h3, h4, strong').some(function (h) { return JOB_HEADING.test(clean(textOf(h), FIELD_MAX)) })
+    if (!isJobAd || !APPLY_WORD.test(textOf(article))) return null
+    var title = clean(textOf(matches[0].heading), FIELD_MAX)
+    var text = cleanDescription(adText(article, doc.defaultView))
+    return title && text.length >= MIN_DESCRIPTION ? { title: title, text: text } : null
+  }
+
+  /** A job page that is not Indeed: structured data, what the person selected, or the page's job ad block. */
   function readGeneric(doc, loc, selection) {
     var list = postings(doc)
     if (GLASSDOOR_HOST.test(String(loc.hostname))) {
@@ -412,11 +488,24 @@
       description = data ? data.description : ''
       from.description = 'data'
     }
+    // LinkedIn and Glassdoor have their own readers; if those found nothing, only a selection counts.
+    var ad = null
+    if (description.length < MIN_DESCRIPTION && !list.length && !LINKEDIN_HOST.test(String(loc.hostname)) && !GLASSDOOR_HOST.test(String(loc.hostname))) {
+      ad = byArticle(doc)
+      if (ad) {
+        description = ad.text
+        from.description = 'block'
+      }
+    }
     if (description.length < MIN_DESCRIPTION) return { ok: false, reason: 'noDescription' }
     if (looksCut(description)) return { ok: false, reason: 'truncated' }
 
     var title = data && list.length === 1 ? data.title : ''
     from.title = title ? 'data' : ''
+    if (!title && ad) {
+      title = ad.title
+      from.title = 'page'
+    }
     if (!title) {
       title = clean(firstText(doc, ['h1']), FIELD_MAX)
       from.title = title ? 'page' : ''

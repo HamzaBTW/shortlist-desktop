@@ -19,7 +19,7 @@ var MESSAGES = {
   copyFailed: "Couldn't copy to the clipboard. Click the button again."
 }
 
-var SOURCE = { page: 'from the page', data: 'from the page data', tab: 'from the tab title', selection: 'from your selection' }
+var SOURCE = { page: 'from the page', data: 'from the page data', tab: 'from the tab title', selection: 'from your selection', block: "from the page's main block" }
 
 function show(text, extra, ok) {
   statusEl.textContent = text
@@ -77,6 +77,7 @@ async function main() {
       s.chars + ' characters of job text ' + (SOURCE[s.from.description] || '')
     ].join(' · ') + '.'
   var warn = s.company ? '' : ' The company was not found, so check the posting names it.'
+  if (s.from.description === 'block') warn += ' This page publishes no job details, so check the text is the whole job.'
   await deliver(result.clip, s.title, lines + warn, copied)
 }
 
