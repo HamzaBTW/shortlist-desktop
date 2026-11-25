@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyEvent, asksToProceed, continued, newJob, parseScore, parseVerdict, titleFor } from '../src/renderer/src/jobs.ts'
+import { applyEvent, asksToProceed, continued, newJob, parseScore, named, parseVerdict, titleFor } from '../src/renderer/src/jobs.ts'
+import { isPageReport } from '../src/shared/links.ts'
 
 test('titles: the site for a link, the first line for text', () => {
   assert.equal(titleFor('https://www.uber.com/global/en/careers/list/123/'), 'uber.com')
@@ -86,4 +87,21 @@ test('a job added from the browser button keeps its link apart from the text and
   const back = restore(JSON.parse(JSON.stringify(job)), 'stopped')
   assert.equal(back?.link, 'https://ae.indeed.com/viewjob?jk=1908d2256c8e5456')
   assert.equal(newJob('2', 'pasted text', 'r2').link, undefined)
+})
+
+test('a linked job is shown by the role and company in the tracker', () => {
+  const job = { ...newJob('1', 'Some pasted first line', 'r'), trackerKey: 'k' }
+  const row = { matchKey: 'k', company: 'Rockridge', role: 'AI Operations Intern' } as Parameters<typeof named>[1][number]
+  assert.equal(named(job, [row]).title, 'AI Operations Intern - Rockridge')
+  assert.equal(job.title, 'Some pasted first line')
+  assert.equal(named(job, [{ ...row, role: ' ' }]).title, job.title)
+  assert.equal(named(job, []).title, job.title)
+  assert.equal(named({ ...job, kind: 'outcome' }, [row]).title, job.title)
+})
+
+test('a page report is recognised, a posting is not', () => {
+  assert.equal(isPageReport(['SHORTLIST-PAGE-REPORT/1', 'host: example.com'].join('\n')), true)
+  assert.equal(isPageReport(['https://example.com/job', 'SHORTLIST-PAGE-REPORT/1'].join('\r\n')), true)
+  assert.equal(isPageReport(['Data Analyst - Acme', 'Reports on page views.'].join('\n')), false)
+  assert.equal(isPageReport(['SHORTLIST-CLIP/1', 'Title: Analyst'].join('\n')), false)
 })

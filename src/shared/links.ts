@@ -2,6 +2,14 @@
 
 const URL_AT_START = /https?:\/\/[^\s<>"')\]]+/i
 
+/**
+ * The browser button's "Copy a page report": a troubleshooting aid with only headings and snippets.
+ * It is not a posting, so it is never sent to /apply.
+ */
+export function isPageReport(text: string): boolean {
+  return /^[ \t]*SHORTLIST-PAGE-REPORT\/\d/m.test(text)
+}
+
 /** The first http(s) link in a text, without trailing punctuation; null when there is none. */
 export function firstWebLink(text: string): string | null {
   const m = URL_AT_START.exec(text)

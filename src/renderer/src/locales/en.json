@@ -199,6 +199,7 @@
       "busy": "Another job is still running. Wait for it to finish, or stop it first.",
       "noWorkspace": "Choose your ai-job-search folder in Settings first.",
       "badInput": "That can't be sent. Paste a link or the posting text.",
+      "pageReport": "This is a troubleshooting report, not the job. Paste the job link or the job text.",
       "noKey": "No API key is saved. Add one in Settings › AI engine, or switch back to Your Claude Code."
     }
   },

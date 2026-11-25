@@ -15,7 +15,7 @@ import { MiniWindow } from './components/MiniWindow'
 import { StatusDialog, type StatusTarget } from './components/StatusDialog'
 import { outcomeRequest, type OutcomeChoice } from './outcome'
 import { Sidebar, type Route } from './components/Sidebar'
-import { applyEvent, changedRow, continued, newJob, restore, type Job } from './jobs'
+import { applyEvent, changedRow, continued, named, newJob, restore, rowFor, type Job } from './jobs'
 import { Home } from './screens/Home'
 import { JobDetail } from './screens/JobDetail'
 import { Placeholder } from './screens/Placeholder'
@@ -549,11 +549,14 @@ export function App() {
     setView('home')
   }
 
+  // What the screens show; changes are always made to `jobs`, by id.
+  const shownJobs = jobs.map((j) => named(j, tracker?.rows ?? []))
+
   let screen: ReactElement
   const route: Route = typeof view === 'string' ? view : 'home'
   if (typeof view !== 'string' && 'job' in view) {
-    const job = jobs.find((j) => j.id === view.job)
-    const row = job?.trackerKey ? (tracker?.rows ?? []).filter((r) => r.matchKey === job.trackerKey).at(-1) : undefined
+    const job = shownJobs.find((j) => j.id === view.job)
+    const row = job ? rowFor(job, tracker?.rows ?? []) : undefined
     screen = job ? (
       <JobDetail
         job={job}
@@ -578,7 +581,7 @@ export function App() {
         workspace={workspace}
         engineReady={engine?.state === 'ready'}
         canAdd={ready && !running}
-        jobs={jobs}
+        jobs={shownJobs}
         tracker={tracker}
         onAddJob={() => setAdding(true)}
         onOpenJob={(id) => setView({ job: id })}
@@ -678,7 +681,7 @@ export function App() {
     <div className="app app--mini">
       <MiniWindow
           offer={mini.offer}
-          job={miniJobNow}
+          job={miniJobNow && named(miniJobNow, tracker?.rows ?? [])}
           stored={mini.stored}
           feedback={mini.feedback}
           problem={mini.problem}
@@ -746,7 +749,7 @@ export function App() {
         onNavigate={setView}
         guide={settings.guide}
         onGuideChange={(guide) => update({ guide })}
-        activeJob={jobs.find((j) => j.phase === 'running') ?? null}
+        activeJob={shownJobs.find((j) => j.phase === 'running') ?? null}
         onOpenJob={openJob}
         settingsAttention={
           needsAttention(health) ||

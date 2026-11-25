@@ -137,7 +137,7 @@ export const Channels = {
 
 export type ExportResult = { ok: true; path: string } | { ok: false; reason: 'cancelled' | 'badInput' | 'failed' }
 
-export type RunStartResult = { ok: true; runId: string } | { ok: false; reason: 'busy' | 'noWorkspace' | 'badInput' | 'noKey' }
+export type RunStartResult = { ok: true; runId: string } | { ok: false; reason: 'busy' | 'noWorkspace' | 'badInput' | 'noKey' | 'pageReport' }
 
 export interface ShortlistApi {
   appInfo(): Promise<AppInfo>

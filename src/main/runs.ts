@@ -6,6 +6,7 @@ import { Channels, type RunStartResult } from '../shared/ipc'
 import { ClaudeCodeRun } from './engine/claude-code'
 import { newDocs, snapshotDocs } from './doc-files'
 import { isScrapeInput } from '../shared/slots'
+import { isPageReport } from '../shared/links'
 import { SessionCommands } from './session-commands'
 import { loadSettings } from './settings'
 import { readKey, recordSpend } from './engine/api-key'
@@ -92,6 +93,7 @@ export function startRun(target: WebContents, raw: unknown): RunStartResult {
   const input = req.input.trim()
   if (input.length > MAX_INPUT) return { ok: false, reason: 'badInput' }
   if (!input && !NO_INPUT_COMMANDS.includes(req.command as RunnableCommand)) return { ok: false, reason: 'badInput' }
+  if (req.command === 'apply' && isPageReport(input)) return { ok: false, reason: 'pageReport' }
   if (req.command === 'scrape' && !isScrapeInput(input)) return { ok: false, reason: 'badInput' }
   if (req.command === 'setup' && !isSetupInput(input)) return { ok: false, reason: 'badInput' }
   // /upskill <url> would fetch an address from the screens; /expand takes nothing.

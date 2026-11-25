@@ -83,6 +83,23 @@ export function titleFor(input: string): string {
   return first.length > 60 ? `${first.slice(0, 57).trimEnd()}…` : first
 }
 
+/** The tracker row a job is linked to; the latest one when several share its key. */
+export function rowFor(job: Job, rows: TrackerRow[]): TrackerRow | undefined {
+  return job.trackerKey ? rows.filter((r) => r.matchKey === job.trackerKey).at(-1) : undefined
+}
+
+/**
+ * The job with the name to show: "Role - Company" from its tracker row once it has both. The saved
+ * title stays as it was. Only jobs on the board are renamed; other runs have their own titles.
+ */
+export function named(job: Job, rows: TrackerRow[]): Job {
+  if ((job.kind ?? 'apply') !== 'apply') return job
+  const row = rowFor(job, rows)
+  const role = row?.role.trim()
+  const company = row?.company.trim()
+  return role && company ? { ...job, title: `${role} - ${company}` } : job
+}
+
 /** The overall fit score as 0-100, from "57/100", "Fit score: 7.5/10" and the like. */
 export function parseScore(text: string): number | null {
   const near = /fit score[^\d\n]{0,40}(\d{1,3}(?:\.\d+)?)\s*\/\s*(100|10)\b/i.exec(text)
