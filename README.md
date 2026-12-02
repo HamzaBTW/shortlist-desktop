@@ -117,7 +117,7 @@ These ask (Allow once / Deny): anything else a command wants to do, and Indeed c
 
 **Auto-approve commands** (Settings, off by default) lets everything else go ahead without a card too. Turn it on only if you trust the commands in your folder.
 
-These are always refused, whatever the settings: changes outside your folder, uploading to GitHub (`git push`), deleting folders, administrator commands, and reading your résumé on Indeed. Shortlist never uses Claude Code's "bypass permissions" mode.
+Shortlist refuses Write, Edit, MultiEdit and NotebookEdit requests that point outside your folder. Shell requests are checked against patterns for `git push`, recursive folder deletion and administrator commands. With auto-approve off, shell requests that pass those checks show a review card. Shortlist always refuses the Indeed connector's résumé lookup and never uses Claude Code's "bypass permissions" mode.
 
 ## Job sources
 Settings has a number per source (LinkedIn, freehire, Indeed, careers pages; 5 each by default; 0 skips a source) that limits how many postings each adds per search. Postings missing a company, location, description or apply link are listed so you can close them with one click. Indeed cannot load more results, so a source that falls short may stay short.

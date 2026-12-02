@@ -133,7 +133,10 @@ function describe(tool: string, input: Record<string, unknown>, workspace: strin
     const about = Object.values(input).filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length < 200).join(', ')
     return { kind: 'other', detail: about ? `Indeed ${indeed}: ${about}` : `Indeed ${indeed}` }
   }
-  return { kind: 'other', detail: tool }
+  const args = tool === 'Read' && str('file_path')
+    ? shortPath(str('file_path'), workspace)
+    : Object.keys(input).length > 0 ? JSON.stringify(input) : ''
+  return { kind: 'other', detail: args ? `${tool}: ${args}` : tool }
 }
 
 /**
