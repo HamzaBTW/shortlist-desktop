@@ -625,6 +625,7 @@ export function App() {
         onCheck={(r) => void checkRanked(r)}
         onPick={pick}
         onClear={clearPicks}
+        onSlotsChange={(next) => update({ slots: next })}
       />
     )
   } else if (view === 'settings') {

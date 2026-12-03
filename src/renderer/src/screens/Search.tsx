@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clearableRanked, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../../shared/search'
 import { PermissionCard, QuestionCard } from '../components/AskCards'
@@ -6,6 +6,7 @@ import { FitRing } from '../components/FitRing'
 import { Markdown } from '../components/Markdown'
 import type { Job } from '../jobs'
 import { freedTotal, SOURCES, topUpSlots, type Freed, type Slots } from '../../../shared/slots'
+import { SlotFields } from '../components/SlotFields'
 
 interface SearchProps {
   /** Folder and engine ready, and no other job running. */
@@ -31,6 +32,8 @@ interface SearchProps {
   onPick: (key: string, pick: Pick | null) => void
   /** Start fresh: empty the list (app-side only; the framework's files stay as they are). */
   onClear: (keys: string[]) => void
+  /** Saves the job-source numbers (the same setting as in Settings). */
+  onSlotsChange: (slots: Slots) => void
 }
 
 function flagged(r: RankedJob): boolean {
@@ -176,10 +179,8 @@ function MissingDetails(props: {
   const { t } = useTranslation()
   if (items.length === 0) return null
   return (
-    <section className="missing" aria-labelledby="missing-title">
-      <h2 id="missing-title" className="sl-t-title">
-        {t('search.missing.title')}
-      </h2>
+    <details className="missing sl-tile">
+      <summary className="missing__summary sl-t-title">{t('search.missing.summary', { count: items.length })}</summary>
       <p className="sl-t-sm">{t('search.missing.intro', { count: items.length })}</p>
       <ul className="plain missing__list">
         {items.map((i) => {
@@ -211,7 +212,7 @@ function MissingDetails(props: {
           )
         })}
       </ul>
-    </section>
+    </details>
   )
 }
 
@@ -250,11 +251,14 @@ function FreedSlots(props: {
   )
 }
 
-export function Search({ canRun, search, slots, closing, freed, onClose, onRefill, onDismissFreed, picks, job, started, onFind, onRankRest, onCheck, onPick, onClear }: SearchProps) {
+export function Search({ canRun, search, slots, closing, freed, onClose, onRefill, onDismissFreed, picks, job, started, onFind, onRankRest, onCheck, onPick, onClear, onSlotsChange }: SearchProps) {
   const { t } = useTranslation()
   const [showHidden, setShowHidden] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const running = job?.phase === 'running'
+  useEffect(() => {
+    if (running) setConfirmClear(false)
+  }, [running])
   // Cleared results are gone from this screen, not just hidden.
   const ranked = (search?.ranked ?? []).filter((r) => picks[r.key] !== 'cleared')
   const hidden = ranked.filter((r) => picks[r.key] === 'hidden')
@@ -353,52 +357,52 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
         </details>
       )}
 
-      {!running && (clearable.length > 0 || hidden.length > 0) && (
-        <section className="sl-tile panel fresh" aria-labelledby="fresh-title">
-          <div className="sl-col">
-            <h2 id="fresh-title" className="sl-t-title">
-              {t('search.fresh.title')}
-            </h2>
-            <p className="sl-t-sm">{t('search.fresh.body')}</p>
-          </div>
-          <div className="screen__actions">
-            {confirmClear ? (
-              <>
-                <span className="sl-t-sm" role="status">
-                  {t(clearableHidden > 0 ? 'search.clear.askHidden' : 'search.clear.ask', { count: clearable.length, hidden: clearableHidden })}
-                </span>
-                <button
-                  type="button"
-                  className="sl-btn"
-                  onClick={() => {
-                    onClear(clearable.map((r) => r.key))
-                    setConfirmClear(false)
-                    setShowHidden(false)
-                  }}
-                >
-                  {t('search.clear.yes')}
-                </button>
-                <button type="button" className="sl-btn sl-btn--quiet" onClick={() => setConfirmClear(false)}>
-                  {t('search.clear.no')}
-                </button>
-              </>
-            ) : (
-              <>
-                {clearable.length > 0 && (
-                  <button type="button" className="sl-btn" onClick={() => setConfirmClear(true)}>
-                    {t('search.fresh.button', { count: clearable.length })}
-                  </button>
-                )}
-                {hidden.length > 0 && (
-                  <button type="button" className="sl-btn sl-btn--quiet" onClick={() => setShowHidden((s) => !s)}>
-                    {showHidden ? t('search.hideHidden') : t('search.showHidden', { count: hidden.length })}
-                  </button>
-                )}
-              </>
+      <div className="results-toolbar" role="toolbar" aria-label={t('search.toolbar')}>
+        {confirmClear && !running && clearable.length > 0 ? (
+          <>
+            <span className="sl-t-sm" role="status">
+              {t(clearableHidden > 0 ? 'search.clear.askHidden' : 'search.clear.ask', { count: clearable.length, hidden: clearableHidden })}
+            </span>
+            <button
+              type="button"
+              className="sl-btn sl-btn--sm"
+              onClick={() => {
+                onClear(clearable.map((r) => r.key))
+                setConfirmClear(false)
+                setShowHidden(false)
+              }}
+            >
+              {t('search.clear.yes')}
+            </button>
+            <button type="button" className="sl-btn sl-btn--quiet sl-btn--sm" onClick={() => setConfirmClear(false)}>
+              {t('search.clear.no')}
+            </button>
+          </>
+        ) : (
+          <>
+            {!running && clearable.length > 0 && (
+              <button type="button" className="sl-btn sl-btn--sm" onClick={() => setConfirmClear(true)}>
+                {t('search.fresh.button', { count: clearable.length })}
+              </button>
             )}
-          </div>
-        </section>
-      )}
+            {hidden.length > 0 && (
+              <button type="button" className="sl-btn sl-btn--quiet sl-btn--sm" aria-pressed={showHidden} onClick={() => setShowHidden((s) => !s)}>
+                {showHidden ? t('search.hideHidden') : t('search.showHidden', { count: hidden.length })}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      <details className="sources-edit">
+        <summary className="sl-t-label">
+          {t('search.sources.summary')} · <span className="sources-edit__nums">{SOURCES.map((k) => slots[k]).join(' / ')}</span>
+        </summary>
+        <p className="sl-t-sm">{t('search.sources.hint')}</p>
+        <SlotFields slots={slots} onChange={onSlotsChange} />
+      </details>
+
+      <MissingDetails items={search?.incomplete ?? []} closing={closing} canRun={canRun} onClose={onClose} />
 
       <div className="results">
         {shown.map((r) => (
@@ -414,7 +418,6 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
         ))}
       </div>
 
-      <MissingDetails items={search?.incomplete ?? []} closing={closing} canRun={canRun} onClose={onClose} />
       <FreedSlots freed={freed} slots={slots} canRun={canRun} onRefill={onRefill} onDismiss={onDismissFreed} />
     </div>
   )

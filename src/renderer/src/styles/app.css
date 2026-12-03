@@ -168,14 +168,33 @@ button {
   grid-template-columns: repeat(5, minmax(168px, 1fr));
   gap: var(--space-2);
   overflow-x: auto;
+  scroll-snap-type: x proximity;
   padding-block-end: var(--space-2);
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
 
+.board__col {
+  scroll-snap-align: start;
+  min-width: 0;
+}
+
+/* Narrower windows: 3 columns at a time (860-1199px), then 2, then 1, scrolling sideways. */
 @media (max-width: 1199px) {
   .board {
     grid-template-columns: repeat(5, calc((100% - 2 * var(--space-2)) / 3));
+  }
+}
+
+@media (max-width: 859px) {
+  .board {
+    grid-template-columns: repeat(5, calc((100% - var(--space-2)) / 2));
+  }
+}
+
+@media (max-width: 599px) {
+  .board {
+    grid-template-columns: repeat(5, 100%);
   }
 }
 
@@ -203,7 +222,7 @@ button {
 
 .panel {
   flex: none;
-  max-width: 640px;
+  max-width: min(100%, 920px);
 }
 
 .choices {
@@ -257,8 +276,8 @@ button {
 }
 
 .engines {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: var(--space-3);
 }
 
@@ -658,10 +677,22 @@ button {
 }
 
 .results {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  max-width: 880px;
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1700px) {
+  .results {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .result {
@@ -731,7 +762,7 @@ button {
 
 .slot-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
   gap: var(--space-3);
   max-width: 560px;
 }
@@ -773,7 +804,6 @@ button {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 880px;
 }
 
 .missing .missing__list {
@@ -795,16 +825,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: 880px;
 }
 
-.fresh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sl-space-3, 12px);
-}
 
 /* This computer (setup checklist): problems are warnings in amber, never danger red. */
 .health-list {
@@ -987,7 +1009,7 @@ button {
 
 .wizard__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: var(--space-4);
 }
 
@@ -1185,7 +1207,7 @@ button {
 
 .profile-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: var(--space-3);
 }
 
@@ -1333,7 +1355,7 @@ button {
 
 .report-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: var(--space-2);
 }
 
@@ -1354,7 +1376,7 @@ button {
 
 .report-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   gap: var(--space-3);
   align-items: start;
 }
@@ -1537,5 +1559,285 @@ button {
 .report-export__note {
   max-width: 320px;
   text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Responsive shell: full sidebar, icon rail (collapsed or < 960px), top strip (< 680px) ---- */
+.app-side.sl-side {
+  transition: width 200ms ease;
+}
+
+.app-brand {
+  position: relative;
+}
+
+.app-side__toggle {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.app-side__toggle:hover {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+
+.app-side__chevron {
+  transition: transform 200ms ease;
+}
+
+.app-side--rail .app-side__chevron {
+  transform: rotate(180deg);
+}
+
+.app-nav__icon {
+  flex: none;
+}
+
+.app-nav {
+  position: relative;
+}
+
+.app-tray__dot {
+  display: none;
+}
+
+.app-side--rail.sl-side {
+  width: 72px;
+  padding-inline: var(--space-2);
+  align-items: center;
+}
+
+.app-side--rail .app-brand {
+  flex-direction: column;
+  padding-inline: 0;
+  gap: var(--space-2);
+}
+
+.app-side--rail .app-brand__name,
+.app-side--rail .app-nav__label,
+.app-side--rail .app-guide,
+.app-side--rail .app-version,
+.app-side--rail .app-tray__label,
+.app-side--rail .tray-job__title,
+.app-side--rail .tray-job__step {
+  display: none;
+}
+
+.app-side--rail .app-brand .app-side__toggle {
+  margin-inline-start: 0;
+}
+
+.app-side--rail .app-side__nav {
+  width: 100%;
+}
+
+.app-side--rail .app-nav {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.app-side--rail .app-nav__badge {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  margin: 0;
+  padding: 0 4px;
+}
+
+.app-side--rail .app-tray {
+  padding: var(--space-2);
+  align-items: center;
+}
+
+.app-side--rail .app-tray__dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.app-side--rail .app-tray--idle {
+  display: none;
+}
+
+.app-side--rail .tray-job {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+@media (max-width: 959px) {
+  .app-main {
+    padding: var(--space-4);
+  }
+}
+
+/* Below 680px: a horizontal strip across the top, so the content gets the whole width. */
+@media (max-width: 679px) {
+  .app {
+    flex-direction: column;
+  }
+
+  .app-side.sl-side,
+  .app-side--rail.sl-side {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .app-side--rail .app-brand {
+    flex-direction: row;
+    padding: 0 var(--space-2);
+  }
+
+  .app-side--rail .app-side__nav,
+  .app-side__nav {
+    flex-direction: row;
+    width: auto;
+    flex: 1;
+    justify-content: space-around;
+  }
+
+  .app-side--rail .app-nav,
+  .app-nav {
+    width: 44px;
+    flex: none;
+  }
+
+  .app-side--rail .app-tray {
+    margin: 0;
+    padding: var(--space-2);
+  }
+
+  .app-tray {
+    margin-block-start: 0;
+  }
+
+  .app-main {
+    padding: var(--space-3);
+  }
+}
+
+.screen__actions {
+  flex-wrap: wrap;
+}
+
+.app-main,
+.screen {
+  min-width: 0;
+}
+
+/* ---- Settings tabs ---- */
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  border-block-end: 1px solid var(--line);
+}
+
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 600 14px/20px var(--font-sans);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.settings-tab:hover {
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+
+.settings-tab[aria-selected='true'] {
+  color: var(--accent);
+  border-block-end-color: var(--accent);
+}
+
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* ---- Search & rank toolbar and job sources ---- */
+.results-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.results-toolbar:empty {
+  display: none;
+}
+
+.sources-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+
+.sources-edit__nums {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+}
+
+.sources-edit > summary,
+.missing__summary {
+  cursor: pointer;
+}
+
+.sources-edit[open] > :not(summary) {
+  margin-block-start: var(--space-2);
+}
+
+.missing[open] > :not(summary) {
+  margin-block-start: var(--space-3);
+}
+
+/* ---- Wider/narrower polish ---- */
+.profile-grid,
+.report-panel,
+.job-detail {
+  min-width: 0;
+}
+
+.app-main img,
+.app-main svg {
+  max-width: 100%;
+}
+
+.app-main p,
+.app-main h1,
+.app-main h2,
+.app-main h3 {
   overflow-wrap: anywhere;
 }

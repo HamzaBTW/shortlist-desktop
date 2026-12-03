@@ -5,7 +5,9 @@
     "search": "Search & rank",
     "profile": "Profile",
     "reports": "Reports",
-    "settings": "Settings"
+    "settings": "Settings",
+    "collapse": "Collapse the sidebar",
+    "expand": "Expand the sidebar"
   },
   "trayMenu": {
     "open": "Open {{name}}",
@@ -53,6 +55,14 @@
   },
   "settings": {
     "title": "Settings",
+    "tabs": {
+      "label": "Settings sections",
+      "folder": "Folder & setup",
+      "engines": "AI engines",
+      "permissions": "Permissions",
+      "search": "Search & browser",
+      "app": "App & updates"
+    },
     "appearance": "Appearance",
     "theme": "Theme",
     "themeSystem": "Follow system",
@@ -408,12 +418,15 @@
     "fresh": {
       "title": "Start fresh",
       "body": "Clears this list so you can search again on a clean screen. Visible and hidden results are cleared from Shortlist. Jobs on your board stay. Nothing in your folder is changed: seen_jobs.json stays as it is.",
-      "button": "Clear {{count}} results"
+      "button_one": "Clear 1 result",
+      "button_other": "Clear {{count}} results"
     },
     "clear": {
       "button": "Start fresh",
-      "ask": "Clear all {{count}} results? Jobs on your board stay.",
-      "askHidden": "Clear all {{count}} results (including {{hidden}} hidden)? Jobs on your board stay.",
+      "ask_one": "Clear this 1 result? Jobs on your board stay.",
+      "ask_other": "Clear all {{count}} results? Jobs on your board stay.",
+      "askHidden_one": "Clear this 1 result (it is hidden)? Jobs on your board stay.",
+      "askHidden_other": "Clear all {{count}} results (including {{hidden}} hidden)? Jobs on your board stay.",
       "yes": "Clear list",
       "no": "Keep"
     },
@@ -430,8 +443,15 @@
       "off": "off",
       "none": "{{source}} returned nothing"
     },
+    "sources": {
+      "summary": "Job sources",
+      "hint": "How many postings each source adds per search. 0 skips a source. This is the same setting as in Settings."
+    },
+    "toolbar": "Results tools",
     "missing": {
       "title": "Missing details",
+      "summary_one": "Missing details: 1 posting",
+      "summary_other": "Missing details: {{count}} postings",
       "intro_other": "{{count}} postings lack details that help you decide, least complete first. Close the ones you don't want; they won't come back.",
       "intro_one": "1 posting lacks details that help you decide. Close it if you don't want it; it won't come back.",
       "untitled": "Untitled posting",
