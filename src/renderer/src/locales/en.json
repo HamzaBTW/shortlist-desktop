@@ -407,12 +407,13 @@
     "open": "Open posting",
     "fresh": {
       "title": "Start fresh",
-      "body": "Clears this list so you can search again on a clean screen. Jobs on your board stay. Nothing in your folder is deleted, and cleared jobs can be brought back.",
+      "body": "Clears this list so you can search again on a clean screen. Visible and hidden results are cleared from Shortlist. Jobs on your board stay. Nothing in your folder is changed: seen_jobs.json stays as it is.",
       "button": "Clear {{count}} results"
     },
     "clear": {
       "button": "Start fresh",
-      "ask": "Empty this list of {{count}} results? Jobs on your board stay.",
+      "ask": "Clear all {{count}} results? Jobs on your board stay.",
+      "askHidden": "Clear all {{count}} results (including {{hidden}} hidden)? Jobs on your board stay.",
       "yes": "Clear list",
       "no": "Keep"
     },

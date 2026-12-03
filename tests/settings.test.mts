@@ -20,9 +20,15 @@ test('keeps valid values', () => {
   })
 })
 
-test('by default, file changes inside the folder and reading the web do not ask', () => {
+test('by default, file changes inside the folder go ahead but reading the web asks', () => {
   assert.equal(DEFAULT_SETTINGS.askEveryChange, false)
-  assert.equal(DEFAULT_SETTINGS.askWeb, false)
+  assert.equal(DEFAULT_SETTINGS.askWeb, true)
+})
+
+test('a saved askWeb: false is kept, and a missing one falls back to asking', () => {
+  assert.equal(cleanSettings({ askWeb: false }).askWeb, false)
+  assert.equal(cleanSettings({ askWeb: true }).askWeb, true)
+  assert.equal(cleanSettings({}).askWeb, true)
 })
 
 test('auto-approve is off and the fit view is short by default; bad values are dropped', () => {

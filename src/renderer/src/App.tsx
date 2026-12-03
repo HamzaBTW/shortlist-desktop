@@ -534,6 +534,15 @@ export function App() {
     void window.shortlist.setPick(key, value)
   }
 
+  const clearPicks = (keys: string[]): void => {
+    setPicks((all) => {
+      const next = { ...all }
+      for (const k of keys) next[k] = 'cleared'
+      return next
+    })
+    void window.shortlist.setPicks(keys, 'cleared')
+  }
+
   const openJob = (id: string): void => {
     const job = jobs.find((j) => j.id === id)
     setView(job?.kind === 'search' ? 'search' : { job: id })
@@ -615,7 +624,7 @@ export function App() {
         onRankRest={() => void rankRest()}
         onCheck={(r) => void checkRanked(r)}
         onPick={pick}
-        onClear={(keys) => keys.forEach((k) => pick(k, 'cleared'))}
+        onClear={clearPicks}
       />
     )
   } else if (view === 'settings') {

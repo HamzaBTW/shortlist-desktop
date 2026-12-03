@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { IncompleteJob, Pick, RankedJob, SearchData } from '../../../shared/search'
+import { clearableRanked, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../../shared/search'
 import { PermissionCard, QuestionCard } from '../components/AskCards'
 import { FitRing } from '../components/FitRing'
 import { Markdown } from '../components/Markdown'
@@ -259,8 +259,9 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
   const ranked = (search?.ranked ?? []).filter((r) => picks[r.key] !== 'cleared')
   const hidden = ranked.filter((r) => picks[r.key] === 'hidden')
   const shown = ranked.filter((r) => showHidden || picks[r.key] !== 'hidden')
-  // Start fresh clears what is listed, but keeps jobs on the board or already started.
-  const clearable = ranked.filter((r) => picks[r.key] !== 'hidden' && picks[r.key] !== 'board' && !started.has(r.key))
+  // Start fresh clears what is listed, hidden jobs too, but keeps jobs on the board or already started.
+  const clearable = clearableRanked(ranked, picks, started)
+  const clearableHidden = clearable.filter((r) => picks[r.key] === 'hidden').length
 
   return (
     <div className="screen">
@@ -364,7 +365,7 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
             {confirmClear ? (
               <>
                 <span className="sl-t-sm" role="status">
-                  {t('search.clear.ask', { count: clearable.length })}
+                  {t(clearableHidden > 0 ? 'search.clear.askHidden' : 'search.clear.ask', { count: clearable.length, hidden: clearableHidden })}
                 </span>
                 <button
                   type="button"
@@ -372,6 +373,7 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
                   onClick={() => {
                     onClear(clearable.map((r) => r.key))
                     setConfirmClear(false)
+                    setShowHidden(false)
                   }}
                 >
                   {t('search.clear.yes')}

@@ -37,6 +37,7 @@ const api: ShortlistApi = {
   readSearch: () => ipcRenderer.invoke(Channels.searchRead),
   listPicks: () => ipcRenderer.invoke(Channels.picksList),
   setPick: (key, pick) => ipcRenderer.invoke(Channels.picksSet, { key, pick }),
+  setPicks: (keys, pick) => ipcRenderer.invoke(Channels.picksSetMany, { keys, pick }),
   openLink: (url) => ipcRenderer.invoke(Channels.openLink, url),
   readClip: () => ipcRenderer.invoke(Channels.clipRead),
   takeHandoff: () => ipcRenderer.invoke(Channels.handoffTake),

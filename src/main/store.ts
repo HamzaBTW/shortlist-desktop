@@ -59,6 +59,22 @@ export class Store {
     return true
   }
 
+  /** Sets (or with null clears) one decision on many jobs, all or nothing. */
+  setPicks(workspace: string, keys: unknown, state: unknown): boolean {
+    if (!Array.isArray(keys) || keys.length > 5000) return false
+    if (!keys.every((k) => typeof k === 'string' && k.length > 0 && k.length <= 300)) return false
+    if (state !== null && state !== 'board' && state !== 'hidden' && state !== 'cleared') return false
+    this.db.exec('BEGIN')
+    try {
+      for (const key of keys) this.setPick(workspace, key, state)
+      this.db.exec('COMMIT')
+      return true
+    } catch {
+      this.db.exec('ROLLBACK')
+      return false
+    }
+  }
+
   listJobs(workspace: string): unknown[] {
     const rows = this.db
       .prepare('SELECT data FROM jobs WHERE workspace = ? ORDER BY created_at DESC')

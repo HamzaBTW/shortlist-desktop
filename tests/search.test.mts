@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { judge } from '../src/main/engine/policy.ts'
 import { safeWebLink } from '../src/main/links.ts'
 import { parseSeen } from '../src/main/seen.ts'
+import { clearableRanked } from '../src/shared/search.ts'
 import { buildBoard } from '../src/renderer/src/board.ts'
 import { newJob } from '../src/renderer/src/jobs.ts'
 
@@ -195,4 +196,16 @@ test('session commands: oldest forgotten past the cap', () => {
   for (let i = 0; i < 205; i++) s.remember(`s${i}`, 'apply')
   assert.equal(s.commandFor('s0'), undefined)
   assert.equal(s.commandFor('s204'), 'apply')
+})
+
+test('Start fresh clears visible and hidden results but keeps board, started and cleared ones', () => {
+  const ranked = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) => ({ key }))
+  const picks = { b: 'hidden', c: 'board', e: 'cleared' } as const
+  assert.deepEqual(
+    clearableRanked(ranked, picks, new Set(['d'])).map((r) => r.key),
+    ['a', 'b', 'f']
+  )
+  // Only hidden jobs left: the button still has something to clear.
+  assert.deepEqual(clearableRanked([{ key: 'b' }], picks, new Set()).map((r) => r.key), ['b'])
+  assert.deepEqual(clearableRanked([], {}, new Set()), [])
 })

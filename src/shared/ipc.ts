@@ -63,7 +63,7 @@ export interface Settings {
   browserLink: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true, browserLink: false }
+export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: true, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true, browserLink: false }
 
 export interface AppInfo {
   name: string
@@ -120,6 +120,7 @@ export const Channels = {
   searchRead: 'search:read',
   picksList: 'picks:list',
   picksSet: 'picks:set',
+  picksSetMany: 'picks:set-many',
   openLink: 'link:open',
   clipRead: 'clip:read',
   handoffTake: 'handoff:take',
@@ -203,6 +204,8 @@ export interface ShortlistApi {
   /** "Add to board" / "Hide" decisions on ranked jobs (the app's own store). */
   listPicks(): Promise<Record<string, Pick>>
   setPick(key: string, pick: Pick | null): Promise<boolean>
+  /** Sets the same decision on many jobs in one go (one transaction). */
+  setPicks(keys: string[], pick: Pick | null): Promise<boolean>
   /** Opens a web link (http/https only) in the person's own browser. */
   openLink(url: string): Promise<boolean>
   /**

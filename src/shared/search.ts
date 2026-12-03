@@ -63,3 +63,11 @@ export interface SearchData {
 /** What the person decided about a ranked job, kept by the app (not in the folder). */
 /** 'cleared' = removed by Start fresh: gone from the list, not counted as hidden. */
 export type Pick = 'board' | 'hidden' | 'cleared'
+
+/**
+ * What Start fresh clears: every listed ranked job, visible or hidden, except those already on
+ * the board, already started, or cleared earlier. Unranked "Missing details" are not ranked jobs.
+ */
+export function clearableRanked<T extends { key: string }>(ranked: T[], picks: Record<string, Pick>, started: Set<string>): T[] {
+  return ranked.filter((r) => picks[r.key] !== 'cleared' && picks[r.key] !== 'board' && !started.has(r.key))
+}

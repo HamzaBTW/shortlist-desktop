@@ -110,10 +110,9 @@ Uninstalling leaves this folder (and removes the browser registry entries, if th
 ### What runs without asking
 Commands run inside your folder with your folder's own permission rules first. Hooks from the folder never run from Shortlist. By default these go ahead without a card:
 - File changes inside your folder (your folder's own protected files still ask). A Settings switch makes every change ask.
-- Reading web pages and searching the web. A Settings switch makes each one ask.
 - The Indeed connector's `search_jobs` and `get_job_details`, when you have the connector.
 
-These ask (Allow once / Deny): anything else a command wants to do, and Indeed company details, and those only while drafting an application (`/apply`).
+These ask (Allow once / Deny): reading web pages and searching the web (Settings › "Ask before it looks things up online" is on by default; turn it off to let them go ahead without a card), anything else a command wants to do, and Indeed company details, and those only while drafting an application (`/apply`).
 
 **Auto-approve commands** (Settings, off by default) lets everything else go ahead without a card too. Turn it on only if you trust the commands in your folder.
 

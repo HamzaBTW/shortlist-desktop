@@ -180,4 +180,9 @@ export function registerIpc(): void {
     const req = raw as { key?: unknown; pick?: unknown } | null
     return ws && req ? jobs().setPick(ws, req.key, req.pick ?? null) : false
   })
+  handle(Channels.picksSetMany, (_event, raw) => {
+    const ws = workspacePath()
+    const req = raw as { keys?: unknown; pick?: unknown } | null
+    return ws && req ? jobs().setPicks(ws, req.keys, req.pick ?? null) : false
+  })
 }

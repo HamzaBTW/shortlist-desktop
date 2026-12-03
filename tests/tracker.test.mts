@@ -93,6 +93,27 @@ test('store: saves per folder, replaces, deletes, refuses bad ids', () => {
   }
 })
 
+test('store: clears many picks in one go, per folder, and refuses a bad batch whole', () => {
+  const store = new Store(path.join(dir, 'picks.db'))
+  try {
+    store.setPick('/ws/a', 'keep', 'board')
+    assert.equal(store.setPicks('/ws/a', ['x', 'y', 'z'], 'cleared'), true)
+    store.setPicks('/ws/b', ['x'], 'hidden')
+    assert.deepEqual(store.listPicks('/ws/a'), { keep: 'board', x: 'cleared', y: 'cleared', z: 'cleared' })
+    assert.deepEqual(store.listPicks('/ws/b'), { x: 'hidden' })
+    // One bad key or state means nothing changes.
+    assert.equal(store.setPicks('/ws/a', ['p', 5], 'cleared'), false)
+    assert.equal(store.setPicks('/ws/a', ['p'], 'weird'), false)
+    assert.equal(store.setPicks('/ws/a', 'nope', 'cleared'), false)
+    assert.equal(store.listPicks('/ws/a').p, undefined)
+    // null removes the decisions.
+    assert.equal(store.setPicks('/ws/a', ['x', 'y'], null), true)
+    assert.deepEqual(store.listPicks('/ws/a'), { keep: 'board', z: 'cleared' })
+  } finally {
+    store.close()
+  }
+})
+
 test('a job cut off by closing the app comes back stopped, with its session', () => {
   const job = { ...newJob('j1', 'https://x.example/1', 'r1', 5), sessionId: 's1' }
   const back = restore(job, 'stopped')!
