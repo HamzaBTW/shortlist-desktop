@@ -8,6 +8,7 @@ import type { UpdateStatus } from './updates'
 import type { CardSummary } from './profile'
 import type { OutcomeStages, SkillReport } from './reports'
 import type { ToolCheck } from './health'
+import type { McpSaveRequest, McpSaveResult, McpServerView, McpTestResult } from './mcp'
 import type { KeyInfo, ModelsResult, ProviderId, SaveKeyRequest, SaveKeyResult } from './api-key'
 import { RUN_ENGINES, type ContinueRun, type EngineSet, type RunEvent, type StartRun } from './engine.ts'
 import type { Pick, SearchData } from './search'
@@ -109,6 +110,11 @@ export const Channels = {
   apiKeyRemove: 'apiKey:remove',
   apiKeyUse: 'apiKey:use',
   apiKeyModels: 'apiKey:models',
+  mcpList: 'mcp:list',
+  mcpAdd: 'mcp:add',
+  mcpSetEnabled: 'mcp:setEnabled',
+  mcpRemove: 'mcp:remove',
+  mcpTest: 'mcp:test',
   healthCheck: 'health:check',
   runStart: 'run:start',
   runContinue: 'run:continue',
@@ -189,6 +195,13 @@ export interface ShortlistApi {
   useApiKeyProvider(provider: ProviderId, model?: string): Promise<KeyInfo>
   /** The provider's live model list (uses its saved key; the key stays in the main process). */
   listApiKeyModels(provider: ProviderId): Promise<ModelsResult>
+  /** The optional MCP servers the person added (secrets are never included, only `hasSecret`). */
+  listMcpServers(): Promise<McpServerView[]>
+  addMcpServer(request: McpSaveRequest): Promise<McpSaveResult>
+  setMcpEnabled(id: string, enabled: boolean): Promise<McpServerView[]>
+  removeMcpServer(id: string): Promise<McpServerView[]>
+  /** Starts the server, lists its tools, closes it. */
+  testMcpServer(id: string): Promise<McpTestResult>
   /** Opens Claude Code's own sign-in in a terminal window. */
   signInEngine(): Promise<boolean>
   /** Checks the free tools the commands use (Python, Bun, Git, LaTeX, pypdf, Poppler). Never installs. */

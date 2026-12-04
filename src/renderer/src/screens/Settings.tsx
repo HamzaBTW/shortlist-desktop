@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { AppInfo, Settings as SettingsData, ThemeChoice, WorkspaceStatus } from '../../../shared/ipc'
 import { activeEngine, type EngineSet } from '../../../shared/engine'
 import { EnginePanel } from '../components/EnginePanel'
+import { McpPanel } from '../components/McpPanel'
 import { HealthPanel } from '../components/HealthPanel'
 import type { ToolCheck } from '../../../shared/health'
 import { settingsTabAttention, type SettingsTabId } from '../../../shared/settings-tabs'
@@ -114,7 +115,7 @@ export function Settings({ settings, onChange, workspace, onWorkspace, engines, 
         {tab === 'engines' && (
           <>
             <EnginePanel engines={engines} onRecheck={onRecheckEngine} onUse={onUseEngine} />
-
+            <McpPanel />
           </>
         )}
         {tab === 'permissions' && (

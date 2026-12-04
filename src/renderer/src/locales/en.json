@@ -337,7 +337,8 @@
     "deleteFolder": "Deleting a folder:",
     "admin": "Running as administrator:",
     "indeedResume": "Reading your résumé on Indeed. No command may read it:",
-    "indeedCompany": "Looking up company details on Indeed. Only allowed while drafting an application:"
+    "indeedCompany": "Looking up company details on Indeed. Only allowed while drafting an application:",
+    "mcpUnavailable": "An optional tool server could not be started, so its tools are left out of this run:"
   },
   "fit": {
     "title": "How well it fits",
@@ -902,5 +903,66 @@
       "status": "Status"
     },
     "footer": "Made by Shortlist on this computer from your job_search_tracker.csv · {{date}}"
+  },
+  "mcp": {
+    "title": "Extra tools (MCP servers, optional)",
+    "intro": "Add a web search or another tool server for the built-in engine. Nothing is added, installed or started unless you add and switch it on here.",
+    "privacy": "Your folder's files, and your API keys, are never sent to a tool server. The AI sends it only what it asks for, such as a search phrase, and every use asks you first unless you allowed it. Secrets you enter are stored encrypted on this computer and are never shown again.",
+    "none": "No tool servers added.",
+    "addTitle": "Add a tool server",
+    "template": {
+      "brave": "Brave Search",
+      "tavily": "Tavily",
+      "duckduckgo": "DuckDuckGo",
+      "custom-stdio": "Custom program",
+      "custom-http": "Custom web address"
+    },
+    "transport": {
+      "stdio": "A program on this computer",
+      "http": "A web address"
+    },
+    "webSearchTag": "web search",
+    "secretSaved": "key saved",
+    "stdioWarning": "A program server runs as a program on this computer, with your permissions. Add only programs you trust.",
+    "needsKey": "This one needs your own key from the provider. Paste it below.",
+    "field": {
+      "name": "Name (letters, numbers, - and _)",
+      "command": "Program",
+      "args": "Arguments, separated by spaces",
+      "secretEnv": "Name of the setting that holds the key (optional)",
+      "secretValue": "Key (optional)",
+      "token": "Access token (optional)",
+      "url": "Address",
+      "webSearch": "This is a web search",
+      "webSearchNote": "A web search follows your \"ask before looking things up online\" setting. Anything else asks every time."
+    },
+    "save": "Add server",
+    "cancel": "Cancel",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "remove": "Remove",
+    "testOk_one": "Connected. 1 tool: {{tools}}",
+    "testOk_other": "Connected. {{count}} tools: {{tools}}",
+    "testFail": {
+      "notFound": "That server is no longer in the list.",
+      "disabled": "Switch it on first.",
+      "start": "It could not be reached or started. Check the program or address.",
+      "timeout": "It did not answer in time.",
+      "protocol": "It answered, but not as a tool server should.",
+      "secret": "The saved key can't be read on this computer. Remove the server and add it again."
+    },
+    "problem": {
+      "name": "Use 1 to 40 letters, numbers, - or _ for the name (no double underscore).",
+      "duplicate": "A server with that name already exists.",
+      "limit": "You can add up to 12 servers.",
+      "transport": "Choose a program or a web address.",
+      "command": "Enter the program to run.",
+      "args": "The arguments are too long or have too many parts.",
+      "url": "Use an https:// address, or http:// only for this computer. No user name or password in the address, and no private-network numbers.",
+      "secretEnv": "Give the setting a name such as BRAVE_API_KEY (letters, numbers and _ only), and only when you enter a key.",
+      "secret": "That key can't be saved.",
+      "storage": "This computer can't keep secrets encrypted, so the key was not saved.",
+      "failed": "Could not save the server."
+    }
   }
 }

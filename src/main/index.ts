@@ -12,6 +12,7 @@ import { applyBrowserLink } from './browser-link'
 import { handoffPipeName } from './handoff-name'
 import { handoffAddress, setPending, startHandoffServer, type HandoffServer } from './handoff'
 import { allowMiniWindow, closeMiniWindow } from './mini-window'
+import { killAllMcp } from './engine/mcp'
 import { applyTray, hideInsteadOfClose } from './tray'
 import { getMainWindow, holdMainBack, setMainWindow, showMain, showWhenReady } from './windows'
 
@@ -110,6 +111,8 @@ app.whenReady().then(() => {
 })
 
 app.on('will-quit', () => {
+  // No server program of an MCP server outlives the app.
+  killAllMcp()
   handoffServer?.close()
   closeStore()
 })

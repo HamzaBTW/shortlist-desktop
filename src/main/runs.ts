@@ -13,6 +13,7 @@ import { loadSettings } from './settings'
 import { readForRun, recordSpend, runOrigin } from './engine/api-key'
 import { ApiKeyRun } from './engine/api-runner'
 import { lockedFetch } from './engine/net'
+import { mcpHostForRun } from './engine/mcp'
 import { readShellAllowList } from './engine/policy'
 import { makeAdapter } from './engine/providers'
 import type { RunHandle } from './engine/run-handle'
@@ -91,6 +92,7 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
       model: keyRun.model,
       options: { acceptEdits, allowWeb, autoApprove: s.autoApprove, command, shellAllow: readShellAllowList(ws.path) },
       emit: emitTo(target, command, drafted, true),
+      mcp: mcpHostForRun(),
       sessions: {
         load: (id) => store.loadApiSession(ws.path, id),
         save: (id, cmd, data) => void store.saveApiSession(ws.path, id, cmd, data)

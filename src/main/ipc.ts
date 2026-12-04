@@ -9,6 +9,7 @@ import { loadSettings, saveSettings } from './settings'
 import { chooseEmptyFolder, chooseWorkspace, currentWorkspace, openWorkspace, setupNewFolder } from './workspace'
 import { detectAll, openSignIn } from './engine/claude-code'
 import { keyInfo, modelsFor, removeKey, saveKey, useProvider } from './engine/api-key'
+import { mcpAdd, mcpList, mcpRemove, mcpSetEnabled, mcpTest } from './engine/mcp'
 import { ENGINE_ONE_ENABLED } from '../shared/api-key'
 import { checkComputer, defaultDeps } from './health'
 import { dismissUpdate, updateStatus } from './updates'
@@ -114,6 +115,14 @@ export function registerIpc(): void {
     return useProvider(req?.provider, req?.model)
   })
   handle(Channels.apiKeyModels, (_event, provider) => modelsFor(provider))
+  handle(Channels.mcpList, () => mcpList())
+  handle(Channels.mcpAdd, (_event, request) => mcpAdd(request))
+  handle(Channels.mcpSetEnabled, (_event, raw) => {
+    const req = raw as { id?: unknown; enabled?: unknown } | null
+    return mcpSetEnabled(req?.id, req?.enabled)
+  })
+  handle(Channels.mcpRemove, (_event, id) => mcpRemove(id))
+  handle(Channels.mcpTest, (_event, id) => mcpTest(id))
   handle(Channels.engineSignIn, () => openSignIn())
   // The folder is passed only so nothing inside it is mistaken for a real program.
   handle(Channels.healthCheck, () => checkComputer(defaultDeps(currentWorkspace()?.path ?? null)))

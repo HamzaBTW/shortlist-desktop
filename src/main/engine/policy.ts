@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { parseMcpToolName } from '../../shared/mcp.ts'
 import { resolveSafe } from './fs-safe.ts'
 
 // Rules the app applies on top of the workspace's own .claude/settings.json.
@@ -115,6 +116,8 @@ export interface BuiltinOptions extends PolicyOptions {
   acceptEdits: boolean
   /** Shell commands the folder's own .claude/settings.json allows (see readShellAllowList). */
   shellAllow?: string[]
+  /** The optional MCP servers connected for this run, by name (web-search ones follow the web setting). */
+  mcp?: Record<string, { webSearch: boolean }>
 }
 
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep'])
@@ -164,6 +167,14 @@ function judgeBuiltinOne(tool: string, input: Record<string, unknown>, workspace
     for (const rule of SHELL_RULES) if (rule.pattern.test(command)) return { decision: 'deny', reason: rule.reason }
     return shellAllowed(command, opts.shellAllow ?? []) ? { decision: 'allow' } : { decision: 'ask' }
   }
+  // A tool of an MCP server the person added: the Indeed rules come first (the résumé is never
+  // read, whatever the server is called), then a search server follows the web-lookup setting,
+  // and every other tool asks, showing its name and arguments.
+  const indeed = indeedTool(tool)
+  if (indeed) return judgeIndeed(indeed, opts.command)
+  const m = parseMcpToolName(tool)
+  const server = m ? opts.mcp?.[m.server] : undefined
+  if (server) return server.webSearch && opts.allowWeb ? { decision: 'allow' } : { decision: 'ask' }
   // Anything unknown is never run.
   return { decision: 'deny', reason: 'unknownTool' }
 }

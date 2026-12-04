@@ -32,6 +32,9 @@ const crypto: Crypto = {
   decrypt: (b64) => safeStorage.decryptString(Buffer.from(b64, 'base64'))
 }
 
+/** The same system store, for the optional MCP servers' secrets. */
+export const systemCrypto: Crypto = crypto
+
 let vault: KeyVault | null = null
 function v(): KeyVault {
   vault ??= new KeyVault(app.getPath('userData'), crypto)
