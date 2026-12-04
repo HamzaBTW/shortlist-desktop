@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ENGINE_ONE_ENABLED, PROVIDER_META, PROVIDERS, type ProviderId } from '../../../shared/api-key'
 import type { EngineSet, EngineStatus } from '../../../shared/engine'
-import { CLAUDE_CODE_SETUP } from '../../../shared/health'
+import { CLAUDE_CODE_SETUP, CODEX_CLI_SETUP, GEMINI_CLI_SETUP } from '../../../shared/health'
 
 interface EnginePanelProps {
   engines: EngineSet | null
@@ -14,7 +14,7 @@ interface EnginePanelProps {
 const GLYPH: Record<string, string> = { ready: '✓', checking: '●', signedOut: '▲', noKey: '▲', outdated: '▲', notFound: '✕', error: '✕' }
 const TONE: Record<string, string> = { ready: 'done', checking: 'active', signedOut: '', noKey: '', outdated: '', notFound: 'failed', error: 'failed' }
 
-function StateLine({ status }: { status: EngineStatus | null }) {
+function StateLine({ status, name }: { status: EngineStatus | null; name?: string }) {
   const { t } = useTranslation()
   const state = status?.state ?? 'checking'
   return (
@@ -22,7 +22,7 @@ function StateLine({ status }: { status: EngineStatus | null }) {
       <span className={`sl-glyph${TONE[state] ? ` sl-glyph--${TONE[state]}` : ''}`} aria-hidden="true">
         {GLYPH[state]}
       </span>
-      <span>{t(`engine.state.${state}`, { version: status?.version, min: status?.minVersion })}</span>
+      <span>{t(`engine.state.${state}`, { version: status?.version, min: status?.minVersion, name: name ?? t('engine.names.claude-code') })}</span>
     </div>
   )
 }
@@ -41,6 +41,47 @@ function ProgramHelp({ status }: { status: EngineStatus | null }) {
       </div>
       <p className="sl-t-sm">{t(`engine.help.${state}`)}</p>
     </>
+  )
+}
+
+const CLI_PAGES = { codex: CODEX_CLI_SETUP, gemini: GEMINI_CLI_SETUP } as const
+
+/** Codex CLI and Gemini CLI: the person's own program, signed in with their own plan or Google account. */
+function CliCard({ id, status, active, onUse }: { id: 'codex' | 'gemini'; status: EngineStatus | null; active: boolean; onUse: () => void }) {
+  const { t } = useTranslation()
+  const state = status?.state ?? 'checking'
+  const name = t(`engine.cli.${id}.name`)
+  const missing = state === 'notFound' || state === 'outdated'
+  return (
+    <article className={`sl-engine${active ? ' sl-engine--selected' : ''}`} aria-labelledby={`engine-${id}`}>
+      <div className="sl-tile__head">
+        <h3 id={`engine-${id}`} className="sl-engine__name">
+          {name}
+        </h3>
+        <span className="sl-badge sl-badge--info">{active ? t('engine.inUse') : t('engine.optional')}</span>
+      </div>
+      <p className="sl-t-sm">{t(`engine.cli.${id}.privacy`)}</p>
+      <StateLine status={status} name={name} />
+      <div className="screen__actions">
+        {state === 'signedOut' && (
+          <button type="button" className="sl-btn sl-btn--primary" onClick={() => void window.shortlist.signInEngine(id)}>
+            {t('engine.signIn')}
+          </button>
+        )}
+        {missing && (
+          <button type="button" className="sl-btn sl-btn--primary" onClick={() => void window.shortlist.openLink(CLI_PAGES[id])}>
+            {t('health.showMe')}
+          </button>
+        )}
+        {!active && state === 'ready' && (
+          <button type="button" className="sl-btn sl-btn--primary" onClick={onUse}>
+            {t('engine.use')}
+          </button>
+        )}
+      </div>
+      {(state === 'signedOut' || missing) && <p className="sl-t-sm">{t(`engine.cli.${id}.help.${state}`)}</p>}
+      <p className="sl-t-sm">{t(`engine.cli.${id}.caveat`)}</p>
+    </article>
   )
 }
 
@@ -311,7 +352,7 @@ export function EnginePanel({ engines, onRecheck, onUse }: EnginePanelProps) {
             <StateLine status={cc} />
             <div className="screen__actions">
               {ccState === 'signedOut' && (
-                <button type="button" className="sl-btn sl-btn--primary" onClick={() => void window.shortlist.signInEngine()}>
+                <button type="button" className="sl-btn sl-btn--primary" onClick={() => void window.shortlist.signInEngine('claude-code')}>
                   {t('engine.signIn')}
                 </button>
               )}
@@ -328,15 +369,8 @@ export function EnginePanel({ engines, onRecheck, onUse }: EnginePanelProps) {
 
         <KeyCard status={engines?.apiKey ?? null} active={active === 'api-key'} onRecheck={onRecheck} onUse={() => onUse('api-key')} />
 
-        <article className="sl-engine sl-engine--disabled" aria-labelledby="engine-codex" aria-disabled="true">
-          <div className="sl-tile__head">
-            <h3 id="engine-codex" className="sl-engine__name">
-              {t('engine.codex.name')}
-            </h3>
-            <span className="sl-badge sl-badge--muted">{t('engine.comingSoon')}</span>
-          </div>
-          <p className="sl-t-sm">{t('engine.codex.privacy')}</p>
-        </article>
+        <CliCard id="codex" status={engines?.codex ?? null} active={active === 'codex'} onUse={() => onUse('codex')} />
+        <CliCard id="gemini" status={engines?.gemini ?? null} active={active === 'gemini'} onUse={() => onUse('gemini')} />
       </div>
     </section>
   )

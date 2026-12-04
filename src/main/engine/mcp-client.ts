@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { tmpdir } from 'node:os'
+import { killTree } from './proc.ts'
 import { launchSpec, mcpOrigin, mcpToolName, usableToolName } from '../../shared/mcp.ts'
 import type { FetchFn, ToolSpec } from './providers/types.ts'
 import type { ResolvedServer } from './mcp-store.ts'
@@ -42,24 +43,6 @@ export class McpError extends Error {
 // ---- stdio ----
 
 const live = new Set<ChildProcess>()
-
-function killTree(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return
-  try {
-    if (process.platform === 'win32') {
-      // cmd.exe -> npx -> node: the whole tree, or the grandchildren outlive the app.
-      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill())
-    } else {
-      try {
-        process.kill(-child.pid, 'SIGKILL')
-      } catch {
-        child.kill('SIGKILL')
-      }
-    }
-  } catch {
-    // Already gone.
-  }
-}
 
 /** Kills every server program still running. Called when the app quits. */
 export function killAllMcp(): void {

@@ -459,7 +459,7 @@ export function Wizard(props: WizardProps) {
             <span className={`sl-glyph ${engineReady ? 'sl-glyph--done' : 'sl-glyph--warn'}`} aria-hidden="true">
               {engineReady ? '✓' : '▲'}
             </span>
-            <span>{engineReady ? t('wizard.done.engineReady') : t('wizard.done.engineNot')}</span>
+            <span>{engineReady ? t('wizard.done.engineReady', { engine: t(`engine.names.${engines?.active ?? 'claude-code'}`) }) : t('wizard.done.engineNot')}</span>
           </div>
           <div className="wizard__sum">
             <span className={`sl-glyph ${toFix ? 'sl-glyph--warn' : 'sl-glyph--done'}`} aria-hidden="true">

@@ -2,7 +2,7 @@
 // the screens never talk to a specific CLI (design system: Engine interface).
 import type { KeyInfo } from './api-key'
 
-export type EngineId = 'claude-code' | 'api-key' | 'codex'
+export type EngineId = 'claude-code' | 'api-key' | 'codex' | 'gemini'
 
 export type EngineState =
   | 'checking'
@@ -23,18 +23,37 @@ export interface EngineStatus {
   key?: KeyInfo
 }
 
-/** Both engines, and which one runs the commands (Settings). */
+/** All four engines, and which one runs the commands (Settings). */
 export interface EngineSet {
-  active: Exclude<EngineId, 'codex'>
+  active: EngineId
   claudeCode: EngineStatus
   apiKey: EngineStatus
+  codex: EngineStatus
+  gemini: EngineStatus
 }
 
-export const RUN_ENGINES = ['claude-code', 'api-key'] as const
+export const RUN_ENGINES = ['claude-code', 'api-key', 'codex', 'gemini'] as const
+
+/** The programs that sign in through their own login (the API-key engine has no program). */
+export const SIGN_IN_ENGINES = ['claude-code', 'codex', 'gemini'] as const
+export type SignInEngine = (typeof SIGN_IN_ENGINES)[number]
+
+export function isSignInEngine(v: unknown): v is SignInEngine {
+  return typeof v === 'string' && (SIGN_IN_ENGINES as readonly string[]).includes(v)
+}
 
 /** The engine that runs the commands. */
 export function activeEngine(set: EngineSet): EngineStatus {
-  return set.active === 'api-key' ? set.apiKey : set.claudeCode
+  switch (set.active) {
+    case 'api-key':
+      return set.apiKey
+    case 'codex':
+      return set.codex
+    case 'gemini':
+      return set.gemini
+    default:
+      return set.claudeCode
+  }
 }
 
 /** Commands the screens may start. Anything else is refused by the main process. */

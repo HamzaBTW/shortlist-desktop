@@ -178,17 +178,13 @@
       "optionalLocal": "optional on this computer",
       "savedUrl": "Server: {{url}}"
     },
-    "codex": {
-      "name": "Codex",
-      "privacy": "Not available yet."
-    },
     "state": {
       "checking": "Checking…",
       "ready": "Ready · version {{version}}",
       "signedOut": "Installed, but not signed in",
       "outdated": "Version {{version}} is too old. {{min}} or newer is needed.",
-      "notFound": "Claude Code isn't installed on this computer",
-      "error": "Claude Code didn't answer. Try Check again.",
+      "notFound": "{{name}} isn't installed on this computer",
+      "error": "{{name}} didn't answer. Try Check again.",
       "noKey": "Ready to use once you add a key"
     },
     "help": {
@@ -197,7 +193,36 @@
       "outdated": "Update Claude Code (run \"claude update\" in a terminal), then press Check again. Older versions trust compromised security certificates."
     },
     "inUse": "In use",
-    "use": "Use this engine"
+    "use": "Use this engine",
+    "optional": "Optional",
+    "names": {
+      "claude-code": "your Claude Code",
+      "api-key": "your API key",
+      "codex": "your Codex CLI",
+      "gemini": "your Gemini CLI"
+    },
+    "cli": {
+      "codex": {
+        "name": "Codex CLI",
+        "privacy": "Uses the Codex CLI already installed and signed in on this computer (your ChatGPT plan, or whatever you set up with its own sign-in). Your files are sent to OpenAI only as a task needs them.",
+        "help": {
+          "signedOut": "Sign in opens Codex's own sign-in in a terminal window. When it says you're signed in, come back and press Check again.",
+          "notFound": "Install the Codex CLI from OpenAI, sign in once, then press Check again.",
+          "outdated": "Update the Codex CLI (see OpenAI's instructions), then press Check again."
+        },
+        "caveat": "Runs in Codex's own sandbox: it can write only inside your folder, and web access is off unless you turn off \"Ask before it looks things up online\". Shortlist's Allow once / Deny cards, its protected-file prompts and Indeed connector aren't available here; those are Claude Code features."
+      },
+      "gemini": {
+        "name": "Gemini CLI",
+        "privacy": "Uses the Gemini CLI already installed and signed in with your Google account on this computer. Your files are sent to Google only as a task needs them.",
+        "help": {
+          "signedOut": "Sign in opens Gemini CLI in a terminal window: choose Sign in with Google there, finish in the browser, then close the window and press Check again. (Gemini CLI has no separate sign-in command.)",
+          "notFound": "Install the Gemini CLI from Google, sign in once, then press Check again.",
+          "outdated": "Update the Gemini CLI (run \"npm install -g @google/gemini-cli\" in a terminal), then press Check again."
+        },
+        "caveat": "Runs in Gemini's own headless mode: with \"Ask before every file change\" off, file edits inside your folder go ahead and shell commands don't run; with it on, nothing that changes files runs. Shortlist's Allow once / Deny cards and the Indeed connector aren't available here. Sign-in is detected from Gemini's own sign-in file, so a key set in the environment isn't used."
+      }
+    }
   },
   "addJob": {
     "title": "Add a job",
@@ -665,7 +690,7 @@
       "title": "You're set up.",
       "lead": "Next, find jobs that fit your profile, or add one you've already seen.",
       "summary": "Setup summary",
-      "engineReady": "AI engine: your Claude Code",
+      "engineReady": "AI engine: {{engine}}",
       "engineNot": "AI engine: not connected yet",
       "computerOk": "This computer: everything ready",
       "computerFix_one": "This computer: {{count}} thing to fix later",

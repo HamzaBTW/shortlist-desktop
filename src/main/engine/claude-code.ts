@@ -5,6 +5,8 @@ import readline from 'node:readline'
 import { APP_NAME } from '../../shared/app-info'
 import type { KeyInfo } from '../../shared/api-key'
 import type { EngineSet, EngineStatus, PermissionAsk, Question, RunEvent } from '../../shared/engine'
+import { detectCodex } from './codex-cli'
+import { detectGemini } from './gemini-cli'
 import { apiKeyEnv, childEnv } from './env'
 import { findClaude, parseVersion, versionAtLeast, type ClaudeBinary } from './find'
 import { indeedTool, judge } from './policy'
@@ -50,16 +52,16 @@ async function probeProgram(): Promise<{ bin: ClaudeBinary | null; status: Engin
 }
 
 /**
- * Both engines at once. "Your Claude Code" also needs the sign-in; "Anthropic API key" needs a
+ * All engines at once. "Your Claude Code" also needs the sign-in; "Anthropic API key" needs a
  * saved key instead (the program runs with the key, signed in or not).
  */
-export async function detectAll(active: EngineSet['active'], key: KeyInfo): Promise<EngineSet> {
-  const { bin, status } = await probeProgram()
+export async function detectAll(active: EngineSet['active'], key: KeyInfo, workspace: string | null = null): Promise<EngineSet> {
+  const [{ bin, status }, codex, gemini] = await Promise.all([probeProgram(), detectCodex(workspace), detectGemini(workspace)])
   // The API-key engine is built in: it needs no program, only a provider that is set up.
   const configured = key.providers?.find((p) => p.provider === key.provider)?.ready === true
   const apiKey: EngineStatus = { engine: 'api-key', state: configured ? 'ready' : 'noKey', key }
   const claudeCode = bin && status.state === 'ready' ? await signedIn(bin, status) : status
-  return { active, claudeCode, apiKey }
+  return { active, claudeCode, apiKey, codex, gemini }
 }
 
 async function signedIn(bin: ClaudeBinary, base: EngineStatus): Promise<EngineStatus> {
@@ -72,27 +74,6 @@ async function signedIn(bin: ClaudeBinary, base: EngineStatus): Promise<EngineSt
     // `auth status` exits non-zero when signed out.
     return { ...base, version, state: 'signedOut' }
   }
-}
-
-/** Opens Claude Code's own sign-in in a terminal window. */
-export function openSignIn(): boolean {
-  const bin = findClaude()
-  if (!bin) return false
-  const opts = { detached: true, stdio: 'ignore' as const, env: childEnv() }
-  if (process.platform === 'win32') {
-    // `start "" cmd /k ""<path>" auth login"`: a new console window that stays open.
-    // The path comes from findClaude(), never from the screens.
-    spawn(process.env['ComSpec'] ?? 'cmd.exe', ['/d', '/c', `start "" cmd.exe /k ""${bin.path}" auth login"`], {
-      ...opts,
-      windowsVerbatimArguments: true
-    }).unref()
-  } else if (process.platform === 'darwin') {
-    const quoted = bin.path.replace(/(["\\])/g, '\\$1')
-    spawn('osascript', ['-e', `tell application "Terminal" to do script "\\"${quoted}\\" auth login"`], opts).unref()
-  } else {
-    spawn('x-terminal-emulator', ['-e', bin.path, 'auth', 'login'], opts).unref()
-  }
-  return true
 }
 
 type Emit = (event: RunEvent) => void

@@ -168,3 +168,8 @@ export function addSpend(total: number, cost: unknown): number {
 
 /** Whether the engine that runs on Claude Code ("Your Claude Code") is offered at all. */
 export const ENGINE_ONE_ENABLED = true
+
+/** The engine that really runs: if engine 1 is switched off, a setting of 'claude-code' means the API-key engine. */
+export function effectiveEngine<T extends string>(chosen: T): T | 'api-key' {
+  return !ENGINE_ONE_ENABLED && chosen === 'claude-code' ? 'api-key' : chosen
+}

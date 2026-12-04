@@ -10,7 +10,7 @@ import type { OutcomeStages, SkillReport } from './reports'
 import type { ToolCheck } from './health'
 import type { McpSaveRequest, McpSaveResult, McpServerView, McpTestResult } from './mcp'
 import type { KeyInfo, ModelsResult, ProviderId, SaveKeyRequest, SaveKeyResult } from './api-key'
-import { RUN_ENGINES, type ContinueRun, type EngineSet, type RunEvent, type StartRun } from './engine.ts'
+import { RUN_ENGINES, type ContinueRun, type EngineSet, type RunEvent, type SignInEngine, type StartRun } from './engine.ts'
 import type { Pick, SearchData } from './search'
 import { cleanSlots, DEFAULT_SLOTS, type Slots } from './slots.ts'
 import type { TrackerData } from './tracker'
@@ -203,7 +203,7 @@ export interface ShortlistApi {
   /** Starts the server, lists its tools, closes it. */
   testMcpServer(id: string): Promise<McpTestResult>
   /** Opens Claude Code's own sign-in in a terminal window. */
-  signInEngine(): Promise<boolean>
+  signInEngine(engine: SignInEngine): Promise<boolean>
   /** Checks the free tools the commands use (Python, Bun, Git, LaTeX, pypdf, Poppler). Never installs. */
   checkComputer(): Promise<ToolCheck[]>
   startRun(request: StartRun): Promise<RunStartResult>

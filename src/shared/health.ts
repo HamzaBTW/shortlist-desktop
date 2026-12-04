@@ -48,6 +48,8 @@ export function howToLink(tool: Tool, platform: Platform): string {
 
 /** Claude Code's own install page, for the engine panel's "Show me how". */
 export const CLAUDE_CODE_SETUP = 'https://code.claude.com/docs/en/setup'
+export const CODEX_CLI_SETUP = 'https://developers.openai.com/codex/cli'
+export const GEMINI_CLI_SETUP = 'https://github.com/google-gemini/gemini-cli#readme'
 
 export function needsAttention(checks: ToolCheck[] | null): boolean {
   return checks !== null && checks.some((c) => c.state !== 'ok')

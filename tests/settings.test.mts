@@ -51,10 +51,12 @@ test('a patch only changes what it names', () => {
   assert.deepEqual(cleanSettings({ guide: true }, base), { theme: 'light-relax', guide: true, askEveryChange: true, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SETTINGS.slots, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true, browserLink: false })
 })
 
-test('the engine is one of the two run engines; anything else keeps the current one', () => {
+test('the engine is one of the four run engines; anything else keeps the current one', () => {
   assert.equal(DEFAULT_SETTINGS.engine, 'claude-code')
   assert.equal(cleanSettings({ engine: 'api-key' }).engine, 'api-key')
-  assert.equal(cleanSettings({ engine: 'codex' }).engine, 'claude-code')
+  assert.equal(cleanSettings({ engine: 'codex' }).engine, 'codex')
+  assert.equal(cleanSettings({ engine: 'gemini' }).engine, 'gemini')
+  assert.equal(cleanSettings({ engine: 'codex --yolo' }).engine, 'claude-code')
   assert.equal(cleanSettings({ engine: 'bypass' }, { ...DEFAULT_SETTINGS, engine: 'api-key' }).engine, 'api-key')
 })
 

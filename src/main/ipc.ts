@@ -7,10 +7,12 @@ import { Channels, type AppInfo, type Settings } from '../shared/ipc'
 import { isAppUrl } from './security'
 import { loadSettings, saveSettings } from './settings'
 import { chooseEmptyFolder, chooseWorkspace, currentWorkspace, openWorkspace, setupNewFolder } from './workspace'
-import { detectAll, openSignIn } from './engine/claude-code'
+import { detectAll } from './engine/claude-code'
+import { openSignIn } from './engine/sign-in'
+import { isSignInEngine } from '../shared/engine'
 import { keyInfo, modelsFor, removeKey, saveKey, useProvider } from './engine/api-key'
 import { mcpAdd, mcpList, mcpRemove, mcpSetEnabled, mcpTest } from './engine/mcp'
-import { ENGINE_ONE_ENABLED } from '../shared/api-key'
+import { effectiveEngine } from '../shared/api-key'
 import { checkComputer, defaultDeps } from './health'
 import { dismissUpdate, updateStatus } from './updates'
 import { readProfile, realInside } from './profile'
@@ -107,7 +109,7 @@ export function registerIpc(): void {
     return real ? (await shell.openPath(real)) === '' : false
   })
 
-  handle(Channels.engineDetect, () => detectAll(ENGINE_ONE_ENABLED ? loadSettings().engine : 'api-key', keyInfo()))
+  handle(Channels.engineDetect, () => detectAll(effectiveEngine(loadSettings().engine), keyInfo(), workspacePath()))
   handle(Channels.apiKeySave, (_event, key) => saveKey(key))
   handle(Channels.apiKeyRemove, (_event, provider) => removeKey(provider))
   handle(Channels.apiKeyUse, (_event, raw) => {
@@ -123,7 +125,8 @@ export function registerIpc(): void {
   })
   handle(Channels.mcpRemove, (_event, id) => mcpRemove(id))
   handle(Channels.mcpTest, (_event, id) => mcpTest(id))
-  handle(Channels.engineSignIn, () => openSignIn())
+  // Which program to sign in to comes from the screens, so it is checked against the fixed list.
+  handle(Channels.engineSignIn, (_event, engine) => (isSignInEngine(engine) ? openSignIn(engine, workspacePath()) : false))
   // The folder is passed only so nothing inside it is mistaken for a real program.
   handle(Channels.healthCheck, () => checkComputer(defaultDeps(currentWorkspace()?.path ?? null)))
   handle(Channels.runStart, (event, request) => startRun(event.sender, request))

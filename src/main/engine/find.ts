@@ -104,3 +104,54 @@ export function versionAtLeast(version: string, min: string): boolean {
   }
   return true
 }
+
+// ---- Codex CLI and Gemini CLI ----
+
+export type CliKind = 'codex' | 'gemini'
+
+export interface CliBinary {
+  path: string
+  /** A Windows .cmd shim has to be started through cmd.exe. */
+  viaCmd: boolean
+  /** Arguments that go before the program's own (tests start a script through node). */
+  prefix?: string[]
+}
+
+/**
+ * Where these programs usually live, besides PATH: npm's global folder, the user's ~/.local/bin,
+ * Homebrew, and the folder OpenAI's installer uses on Windows.
+ */
+function cliDirs(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[] {
+  const p = platform === 'win32' ? path.win32 : path.posix
+  const home = os.homedir()
+  const extra =
+    platform === 'win32'
+      ? [env['APPDATA'] ? p.join(env['APPDATA'], 'npm') : '', env['LOCALAPPDATA'] ? p.join(env['LOCALAPPDATA'], 'Programs', 'OpenAI', 'Codex', 'bin') : '', p.join(home, '.local', 'bin')]
+      : [p.join(home, '.local', 'bin'), p.join(home, '.npm-global', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
+  const fromPath = (env['PATH'] ?? env['Path'] ?? '').split(platform === 'win32' ? ';' : ':')
+  return [...new Set([...fromPath, ...extra].filter(Boolean))]
+}
+
+/**
+ * The person's own Codex CLI or Gemini CLI: a full path in a fixed list of folders, never found
+ * by a bare name. Folders inside the job-search folder (and relative PATH entries) are skipped,
+ * so a file named codex.exe or gemini.cmd planted in a downloaded folder can't be the program run.
+ */
+export function findCli(
+  kind: CliKind,
+  notInside: string | null,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  isFile: (p: string) => boolean = exists
+): CliBinary | null {
+  const p = platform === 'win32' ? path.win32 : path.posix
+  const names = platform === 'win32' ? [`${kind}.exe`, `${kind}.cmd`] : [kind]
+  for (const dir of cliDirs(env, platform)) {
+    if (!p.isAbsolute(dir) || (notInside !== null && isInside(dir, notInside, platform))) continue
+    for (const name of names) {
+      const full = p.join(dir, name)
+      if (isFile(full)) return { path: full, viaCmd: name.endsWith('.cmd') }
+    }
+  }
+  return null
+}

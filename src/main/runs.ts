@@ -5,6 +5,8 @@ import { APP_NAME } from '../shared/app-info'
 import { isSetupInput, NO_INPUT_COMMANDS, ONLY_NO_INPUT, RUNNABLE_COMMANDS, type RunnableCommand, type ContinueRun, type RunEvent, type StartRun } from '../shared/engine'
 import { Channels, type RunStartResult } from '../shared/ipc'
 import { ClaudeCodeRun } from './engine/claude-code'
+import { CodexRun } from './engine/codex-cli'
+import { GeminiCliRun } from './engine/gemini-cli'
 import { newDocs, snapshotDocs } from './doc-files'
 import { isScrapeInput } from '../shared/slots'
 import { isPageReport } from '../shared/links'
@@ -18,7 +20,7 @@ import { readShellAllowList } from './engine/policy'
 import { makeAdapter } from './engine/providers'
 import type { RunHandle } from './engine/run-handle'
 import { appStore } from './app-store'
-import { ENGINE_ONE_ENABLED } from '../shared/api-key'
+import { effectiveEngine } from '../shared/api-key'
 import { currentWorkspace } from './workspace'
 
 // One run at a time: the commands share LaTeX build files in the workspace.
@@ -60,7 +62,8 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
   const s = loadSettings()
   // The API-key engine: the key is decrypted here, right before the run, and handed only to the
   // adapter that talks to the provider (never to a command the AI runs, never to the screens).
-  const onKey = !ENGINE_ONE_ENABLED || s.engine === 'api-key'
+  const engine = effectiveEngine(s.engine)
+  const onKey = engine === 'api-key'
   const keyRun = onKey ? readForRun() : null
   if (onKey && !keyRun) return { ok: false, reason: 'noKey' }
   let before = new Map<string, number>()
@@ -98,6 +101,10 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
         save: (id, cmd, data) => void store.saveApiSession(ws.path, id, cmd, data)
       }
     })
+  } else if (engine === 'codex' || engine === 'gemini') {
+    // Their own sandbox and approval rules apply; this app's cards can't reach them.
+    const deps = { workspace: ws.path, appName: APP_NAME, options: { acceptEdits, allowWeb, command }, emit: emitTo(target, command, drafted, false) }
+    run = engine === 'codex' ? new CodexRun(deps) : new GeminiCliRun(deps)
   } else {
     run = new ClaudeCodeRun(
       ws.path,
