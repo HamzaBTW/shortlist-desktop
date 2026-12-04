@@ -10,7 +10,7 @@ import { cleanSettings, DEFAULT_SETTINGS } from '../src/shared/ipc.ts'
 import { CodexRun, codexArgs, codexParser } from '../src/main/engine/codex-cli.ts'
 import { buildCliPrompt, type CliOptions, type Parsed } from '../src/main/engine/cli-run.ts'
 import { findCli, type CliBinary } from '../src/main/engine/find.ts'
-import { AntigravityRun, antigravityArgs, antigravityInput, antigravityParser } from '../src/main/engine/antigravity-cli.ts'
+import { AntigravityRun, acpArgs, isOwnScratch, pickOption, toPolicyCall } from '../src/main/engine/antigravity-acp.ts'
 import { loginArgs } from '../src/main/engine/sign-in.ts'
 
 const MOCK = fileURLToPath(new URL('./fixtures/mock-cli.mjs', import.meta.url))
@@ -63,24 +63,13 @@ test('codex flags: its own sandbox, never a bypass, and the prompt is not on the
   for (const a of [first, again]) assert.equal(a.some((x) => BYPASS.test(x)), false)
   assert.equal(codexArgs(opts, 'not-a-uuid; rm -rf /'), null)
   assert.equal(codexArgs(opts, '--last'), null)
-})
-
-test('antigravity flags: never skip-permissions; sandbox always; edits only when "accept edits" is on; the prompt is not here', () => {
-  const id = '88975f48-4174-49d2-b052-f47f37e7798b'
-  const on = antigravityArgs(opts)!
-  assert.deepEqual(on, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox', '--mode', 'accept-edits', '-p='])
-  const off = antigravityArgs({ ...opts, acceptEdits: false })!
-  assert.equal(off.includes('--mode'), false)
-  assert.deepEqual(antigravityArgs(opts, id)!.slice(-3), ['--conversation', id, '-p='])
-  for (const a of [on, off, antigravityArgs(opts, id)!]) {
-    assert.equal(a.some((x: string) => BYPASS.test(x)), false)
-    assert.equal(a.includes('--sandbox'), true)
-    assert.equal(a.every((x: string) => !/\s/.test(x)), true)
+  // Windows: --ignore-user-config drops Codex's Windows sandbox driver, so it is put back (both first turn and resume).
+  for (const resume of [undefined, id]) {
+    const win = codexArgs(opts, resume, 'win32')!
+    assert.ok(win.includes('windows.sandbox=unelevated'))
+    assert.equal(codexArgs(opts, resume, 'linux')!.some((x) => x.startsWith('windows.')), false)
+    assert.equal(win.some((x) => BYPASS.test(x) || /danger/.test(x)), false)
   }
-  assert.equal(antigravityArgs(opts, 'latest'), null) // only a real conversation id
-  assert.equal(antigravityArgs(opts, '--continue'), null)
-  // The prompt is one JSON line, quotes and newlines escaped.
-  assert.deepEqual(JSON.parse(antigravityInput('say "hi"\nthen stop')), { event: 'user', message: { content: 'say "hi"\nthen stop' } })
 })
 
 // ---- what each program says ----
@@ -120,37 +109,6 @@ test('codex errors: a passing error is not a failure, a failed turn is, and a st
   assert.deepEqual(cut.end(), [{ kind: 'error', message: 'stream disconnected' }])
 })
 
-test('antigravity events -> session once, one paragraph per response step, tool, and a result (shapes seen on agy 1.5.23)', () => {
-  const id = '88975f48-4174-49d2-b052-f47f37e7798b'
-  const su = (u: Record<string, unknown>) => ({ event: 'step_update', step_update: { conversation_id: id, ...u } })
-  const p = antigravityParser()
-  const got = feed(p, [
-    { event: 'init', conversation_id: id, init: { cwd: 'x', tools: [], permission_mode: 'request-review' } },
-    su({ step_index: 0, state: 'DONE', step_type: 'user_input' }),
-    su({ step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Let me ' }),
-    su({ step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: 'look.\n' }),
-    su({ step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { parameters: { CommandLine: 'ls' } } }),
-    su({ step_index: 2, state: 'ERROR', step_type: 'tool', tool_name: 'run_command' }),
-    su({ step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'All done.' }),
-    su({ step_index: 3, state: 'DONE', step_type: 'agent_response', text_delta: '\n' }),
-    { event: 'result', result: { conversation_id: id, status: 'SUCCESS', response: 'All done.\n', num_turns: 1 } }
-  ])
-  assert.deepEqual(got, [
-    { kind: 'session', id },
-    { kind: 'text', text: 'Let me look.' },
-    { kind: 'tool', tool: 'run_command' },
-    { kind: 'text', text: 'All done.' },
-    { kind: 'done', result: 'All done.', isError: false }
-  ])
-  // A turn that was only denied a command or file change says so in plain words, as a failure.
-  const denied = feed(antigravityParser(), [{ event: 'result', result: { status: 'SUCCESS', response: '', denied_actions: [{ action: 'command' }] } }])
-  assert.equal(denied[0]!.kind, 'done')
-  assert.equal((denied[0] as { isError: boolean }).isError, true)
-  assert.deepEqual(feed(antigravityParser(), [{ event: 'result', result: { status: 'ERROR', error: 'quota exceeded' } }]), [{ kind: 'error', message: 'quota exceeded' }])
-  // A plain notice line (not JSON) is ignored.
-  assert.deepEqual(antigravityParser().line('jetski: no output produced'), [])
-})
-
 // ---- the prompt ----
 
 function workspace(): string {
@@ -180,7 +138,7 @@ test("prompt: the folder's own CLAUDE.md and command text are loaded unchanged; 
 
 const mockBin: CliBinary = { path: process.execPath, viaCmd: false, prefix: [MOCK] }
 
-function drive(Run: typeof CodexRun | typeof AntigravityRun, w: string, over: Partial<ConstructorParameters<typeof CodexRun>[0]> = {}) {
+function drive(Run: typeof CodexRun, w: string, over: Partial<ConstructorParameters<typeof CodexRun>[0]> = {}) {
   const events: RunEvent[] = []
   const run = new Run({ workspace: w, appName: 'Shortlist', options: opts, emit: (e) => events.push(e), find: () => mockBin, ...over })
   const until = async (pred: (e: RunEvent) => boolean): Promise<RunEvent> => {
@@ -272,35 +230,240 @@ test('CodexRun: cancel ends the program and says so; a failed turn, a missing pr
   assert.match(((await nocmd.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /can't run here/)
 })
 
-test('AntigravityRun: the prompt is one JSON line on stdin, events are normalised, resume uses the conversation id', async () => {
+// ---- Antigravity CLI over ACP ----
+
+const MOCK_ACP = fileURLToPath(new URL('./fixtures/mock-acp.mjs', import.meta.url))
+const acpBin: CliBinary = { path: process.execPath, viaCmd: false, prefix: [MOCK_ACP] }
+
+function driveAcp(w: string, over: Partial<ConstructorParameters<typeof AntigravityRun>[0]> = {}, optOver: Record<string, unknown> = {}) {
+  const events: RunEvent[] = []
+  const run = new AntigravityRun({
+    workspace: w,
+    appName: 'Shortlist',
+    options: { acceptEdits: true, allowWeb: false, command: 'apply', autoApprove: false, shellAllow: ['python --version'], ...optOver },
+    emit: (e) => {
+      events.push(e)
+      if (e.type === 'permission' && autoAnswer !== null) setTimeout(() => run.answer(e.ask.requestId, autoAnswer!), 20)
+    },
+    find: () => acpBin,
+    ...over
+  })
+  let autoAnswer: boolean | null = null
+  const until = async (pred: (e: RunEvent) => boolean): Promise<RunEvent> => {
+    for (let i = 0; i < 600; i++) {
+      const e = events.find(pred)
+      if (e) return e
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    throw new Error(`timed out; got ${JSON.stringify(events)}`)
+  }
+  const seen = (): { argv: string[]; pid: number; requests: string[]; permissionAnswers: { outcome: string; optionId?: string }[]; cancelled: boolean; prompt?: string; allowedOutcome?: unknown; pushOutcome?: unknown; cardOutcome?: unknown; webOutcome?: unknown; unknownOutcome?: unknown; env: string | null } => JSON.parse(readFileSync(path.join(w, 'mock-acp-seen.json'), 'utf8'))
+  return { run, events, until, seen, answerWith: (v: boolean) => (autoAnswer = v) }
+}
+
+function acpWorkspace(): string {
   const w = workspace()
-  const d = drive(AntigravityRun, w)
-  d.run.start('/apply x')
+  mkdirSync(path.join(w, 'tools'), { recursive: true })
+  const settings = path.join(w, '.claude', 'settings.json')
+  mkdirSync(path.dirname(settings), { recursive: true })
+  writeFileSync(settings, JSON.stringify({ permissions: { allow: ['Bash(python --version)'] } }))
+  return w
+}
+const cmd = (w: string, word: string): string => {
+  writeFileSync(path.join(w, '.claude', 'commands', 'apply.md'), `Apply to: $ARGUMENTS ${word}\nStop and ask.`)
+  return '/apply https://jobs.example/1'
+}
+
+test('antigravity ACP: the tool names become the policy\'s own, and the right option is answered', () => {
+  const sh = process.platform === 'win32' ? 'PowerShell' : 'Bash'
+  assert.deepEqual(toPolicyCall('run_command', { CommandLine: 'ls' }, undefined), { tool: sh, input: { command: 'ls' }, detail: 'ls', kind: 'command' })
+  assert.deepEqual(toPolicyCall('write_file', { Path: '/w/a.txt' }, undefined), { tool: 'Write', input: { file_path: '/w/a.txt' }, detail: '/w/a.txt', kind: 'write' })
+  assert.deepEqual(toPolicyCall('edit_file', { Path: '/w/e.txt' }, undefined), { tool: 'Write', input: { file_path: '/w/e.txt' }, detail: '/w/e.txt', kind: 'write' })
+  assert.deepEqual(acpArgs('win32'), ['acp', '--stdio'])
+  assert.deepEqual(acpArgs('linux'), ['acp', '--stdio', '--sandbox'])
+  assert.equal(toPolicyCall('multi_replace_file_content', { TargetFile: '/w/b' }, undefined).input['file_path'], '/w/b')
+  assert.equal(toPolicyCall('replace_file_content', {}, [{ path: '/w/c' }]).input['file_path'], '/w/c')
+  assert.equal(toPolicyCall('read_url_content', { Url: 'https://x.example' }, undefined).tool, 'WebFetch')
+  assert.equal(toPolicyCall('search_web', { Query: 'jobs' }, undefined).detail, 'jobs')
+  assert.equal(toPolicyCall('browser_click_element', {}, undefined).kind, 'web')
+  assert.equal(toPolicyCall('manage_task', { a: 1 }, undefined).kind, 'other')
+  const options = [{ optionId: 'a', kind: 'allow_once' }, { optionId: 'd', kind: 'reject_once' }, { optionId: 'x', kind: 'allow_always' }]
+  assert.equal(pickOption(options, true), 'a')
+  assert.equal(pickOption(options, false), 'd') // never allow_always
+  assert.equal(pickOption([{ optionId: 'x', kind: 'allow_always' }], true), null)
+  assert.equal(pickOption(undefined, true), null)
+})
+
+test('AntigravityRun (ACP): handshake, prompt only through the protocol, thoughts ignored, one result', async () => {
+  const w = acpWorkspace()
+  const d = driveAcp(w)
+  d.run.start(cmd(w, 'PLAIN'))
   const fin = (await d.until((e) => e.type === 'finished')) as Extract<RunEvent, { type: 'finished' }>
-  assert.match(fin.result, /^got:/)
-  assert.deepEqual(d.events.filter((e) => e.type === 'text').map((e) => (e as { text: string }).text)[0], 'Let me look.')
-  const seen = d.seen()
-  assert.deepEqual(seen.argv.slice(0, 4), ['--input-format', 'stream-json', '--output-format', 'stream-json'])
-  assert.equal(seen.argv.some((a) => BYPASS.test(a)), false)
-  assert.equal(seen.argv.some((a) => a.includes('SECRET-RULES')), false) // never on the command line
-  const sent = JSON.parse(seen.stdin.split('\n')[0]!) as { event: string; message: { content: string } }
-  assert.equal(sent.event, 'user')
-  assert.match(sent.message.content, /SECRET-RULES/)
+  assert.equal(fin.result, 'All done.')
   assert.match(fin.sessionId ?? '', /^[0-9a-f-]{36}$/)
+  assert.deepEqual(d.events.filter((e) => e.type === 'text').map((e) => (e as { text: string }).text), ['Let me look.', 'All done.'])
+  assert.equal(JSON.stringify(d.events).includes('THINKING'), false)
+  const seen = d.seen()
+  assert.deepEqual(seen.argv, acpArgs())
+  assert.equal(seen.argv.some((a) => BYPASS.test(a)), false)
+  assert.equal(seen.argv.some((a) => a.includes('SECRET-RULES') || a.includes('jobs.example')), false)
+  assert.deepEqual(seen.requests.slice(0, 3), ['initialize', 'session/new', 'session/prompt'])
+  assert.equal(seen.requests.includes('session/set_mode'), false)
+  assert.match(seen.prompt ?? '', /SECRET-RULES/)
+  assert.equal(seen.env, null)
+})
 
-  const again = drive(AntigravityRun, w)
-  again.run.start('Yes', fin.sessionId!)
-  await again.until((e) => e.type === 'finished')
-  assert.ok(again.seen().argv.includes('--conversation') && again.seen().argv.includes(fin.sessionId!))
-  assert.equal((JSON.parse(again.seen().stdin.split('\n')[0]!) as { message: { content: string } }).message.content, 'Yes')
+test('AntigravityRun (ACP): an allow-listed command goes ahead, a push is refused, others get a card and the answer is honoured', async () => {
+  process.env['GEMINI_API_KEY'] = 'AIza-should-not-leak'
+  try {
+    const w = acpWorkspace()
+    const d = driveAcp(w)
+    d.answerWith(true)
+    d.run.start(cmd(w, 'ALLOWED PUSH CARD'))
+    await d.until((e) => e.type === 'finished')
+    const cards = d.events.filter((e) => e.type === 'permission') as Extract<RunEvent, { type: 'permission' }>[]
+    assert.equal(cards.length, 1) // only the python -c one; the allow-listed one and the push never asked
+    assert.equal(cards[0]!.ask.kind, 'command')
+    assert.match(cards[0]!.ask.detail, /python -c/)
+    const denied = d.events.filter((e) => e.type === 'denied') as Extract<RunEvent, { type: 'denied' }>[]
+    assert.deepEqual(denied.map((x) => [x.detail, x.reason]), [['git push origin main', 'gitPush']])
+    const s = d.seen()
+    assert.equal((s.allowedOutcome as { optionId: string }).optionId, 'allow')
+    assert.equal((s.pushOutcome as { optionId: string }).optionId, 'deny')
+    assert.equal((s.cardOutcome as { optionId: string }).optionId, 'allow')
+    assert.equal(s.env, null) // a key in this app's environment never reaches the program
+    // Deny on the card -> reject_once.
+    const w2 = acpWorkspace()
+    const d2 = driveAcp(w2)
+    d2.answerWith(false)
+    d2.run.start(cmd(w2, 'CARD'))
+    await d2.until((e) => e.type === 'finished')
+    assert.equal((d2.seen().cardOutcome as { optionId: string }).optionId, 'deny')
+  } finally {
+    delete process.env['GEMINI_API_KEY']
+  }
+})
 
-  const err = drive(AntigravityRun, w)
-  err.run.start('/apply FAIL')
-  assert.equal(((await err.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, 'quota exceeded')
+test('AntigravityRun (ACP): web asks unless allowed, unknown tools ask, auto-approve lets those through', async () => {
+  const w = acpWorkspace()
+  const ask = driveAcp(w)
+  ask.answerWith(true)
+  ask.run.start(cmd(w, 'WEB UNKNOWN'))
+  await ask.until((e) => e.type === 'finished')
+  assert.deepEqual((ask.events.filter((e) => e.type === 'permission') as Extract<RunEvent, { type: 'permission' }>[]).map((e) => e.ask.kind), ['web', 'other'])
+  const w2 = acpWorkspace()
+  const open = driveAcp(w2, {}, { allowWeb: true, autoApprove: true })
+  open.run.start(cmd(w2, 'WEB UNKNOWN CARD PUSH'))
+  await open.until((e) => e.type === 'finished')
+  assert.equal(open.events.some((e) => e.type === 'permission'), false) // nothing asked
+  assert.equal(open.events.some((e) => e.type === 'denied' && (e as { reason: string }).reason === 'gitPush'), true) // but a push is still refused
+})
 
-  const none = drive(AntigravityRun, w, { find: () => null })
-  none.run.start('/apply x')
+test('AntigravityRun (ACP): a file write the rules would not allow stops the run (agy never asks before a write)', async () => {
+  for (const [word, opt, reason] of [['WRITEOUT', {}, 'outsideFolder'], ['WRITEPROT', { autoApprove: true }, 'cannotAsk'], ['WRITEIN', { acceptEdits: false }, 'cannotAsk']] as const) {
+    const w = acpWorkspace()
+    const d = driveAcp(w, {}, opt)
+    d.run.start(cmd(w, word))
+    const f = (await d.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>
+    assert.match(f.message, /Stopped: Antigravity CLI tried/, word)
+    assert.equal((d.events.find((e) => e.type === 'denied') as { reason: string }).reason, reason, word)
+    assert.equal(d.events.some((e) => e.type === 'finished'), false)
+  }
+  // edit_file with no announcement-as-running: the program asked first, so the answer decides and the run goes on.
+  const wa = acpWorkspace()
+  const asked = driveAcp(wa)
+  asked.run.start(cmd(wa, 'ASKOUT'))
+  await asked.until((e) => e.type === 'finished')
+  assert.equal(asked.events.some((e) => e.type === 'denied' && (e as { reason: string }).reason === 'outsideFolder'), true)
+  assert.equal(asked.events.some((e) => e.type === 'failed'), false)
+  assert.equal(asked.seen().permissionAnswers[0]?.optionId, 'deny')
+  // Announced as pending, then started without asking: that stops the run.
+  const ws = acpWorkspace()
+  const sneak = driveAcp(ws)
+  sneak.run.start(cmd(ws, 'SNEAKOUT'))
+  assert.match(((await sneak.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /Stopped: Antigravity CLI tried/)
+  // A write inside the folder with "accept edits" on is fine.
+  const w = acpWorkspace()
+  const ok = driveAcp(w)
+  ok.run.start(cmd(w, 'WRITEIN'))
+  await ok.until((e) => e.type === 'finished')
+  assert.equal(ok.events.some((e) => e.type === 'denied'), false)
+})
+
+test('the first CLI turn carries the named workspace agent and says to do its work directly', () => {
+  const w = workspace()
+  mkdirSync(path.join(w, '.claude', 'agents'), { recursive: true })
+  writeFileSync(path.join(w, '.claude', 'agents', 'posting-scorer.md'), 'SCORER RULES')
+  writeFileSync(path.join(w, '.claude', 'commands', 'rank.md'), 'Dispatch posting-scorer per job.')
+  const t = buildCliPrompt('/rank', w, 'Shortlist', false).text
+  assert.match(t, /--- Workspace agent: posting-scorer/)
+  assert.match(t, /SCORER RULES/)
+  assert.match(t, /do that agent's work directly/)
+})
+
+test("isOwnScratch: only agy's own scratch folder for this session", () => {
+  const home = path.resolve('/home/u')
+  const sid = '11111111-2222-3333-4444-555555555555'
+  const other = '66666666-2222-3333-4444-555555555555'
+  const root = path.join(home, '.gemini', 'antigravity-cli', 'brain', sid)
+  assert.equal(isOwnScratch(path.join(root, 'scratch', 'inspect_raw.py'), sid, home), true)
+  assert.equal(isOwnScratch(path.join(root, 'scratch', 'sub', 'a.py'), sid, home), true)
+  assert.equal(isOwnScratch(path.join(root, 'scratch', 'x.py'), other, home), false)
+  assert.equal(isOwnScratch(path.join(root, 'scratch', '..', '..', 'x.py'), sid, home), false)
+  assert.equal(isOwnScratch(path.join(home, '.gemini', 'antigravity-cli', 'settings.json'), sid, home), false)
+  assert.equal(isOwnScratch(path.join(root, '.system_generated', 'x'), sid, home), false)
+  assert.equal(isOwnScratch(root + path.sep + 'scratch', sid, home), false)
+  assert.equal(isOwnScratch('scratch/x.py', sid, home), false)
+  assert.equal(isOwnScratch(path.join(root, 'scratch', 'x.py'), null, home), false)
+  assert.equal(isOwnScratch(path.join(root, 'scratch', 'x.py'), 'not-a-session', home), false)
+  assert.equal(isOwnScratch('', sid, home), false)
+})
+
+test("AntigravityRun (ACP): agy's own scratch folder is allowed, another session's is not", async () => {
+  const w = acpWorkspace()
+  const ok = driveAcp(w, {}, { acceptEdits: false })
+  ok.run.start(cmd(w, 'OWNSCRATCH'))
+  await ok.until((e) => e.type === 'finished')
+  assert.equal(ok.events.some((e) => e.type === 'denied' || e.type === 'failed'), false)
+  const w2 = acpWorkspace()
+  const bad = driveAcp(w2)
+  bad.run.start(cmd(w2, 'OTHERSESS'))
+  assert.match(((await bad.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /Stopped: Antigravity CLI tried/)
+})
+
+test('AntigravityRun (ACP): a reply loads the same session and the replayed history is not this turn', async () => {
+  const w = acpWorkspace()
+  const first = driveAcp(w)
+  first.run.start(cmd(w, 'PLAIN'))
+  const fin = (await first.until((e) => e.type === 'finished')) as Extract<RunEvent, { type: 'finished' }>
+  const again = driveAcp(w)
+  again.run.start('Yes, proceed', fin.sessionId!)
+  const f2 = (await again.until((e) => e.type === 'finished')) as Extract<RunEvent, { type: 'finished' }>
+  assert.equal(f2.sessionId, fin.sessionId)
+  assert.equal(JSON.stringify(again.events).includes('OLD ANSWER'), false)
+  assert.deepEqual(again.seen().requests.slice(0, 3), ['initialize', 'session/load', 'session/prompt'])
+  assert.equal(again.seen().prompt, 'Yes, proceed')
+  const bad = driveAcp(w)
+  bad.run.start('hi', 'not-a-session')
+  assert.match(((await bad.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /can no longer be continued/)
+  const none = driveAcp(w, { find: () => null })
+  none.run.start(cmd(w, 'PLAIN'))
   assert.match(((await none.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /Antigravity CLI was not found/)
+})
+
+test('AntigravityRun (ACP): cancel tells agy, ends the process, closes waiting cards and says so', async () => {
+  const w = acpWorkspace()
+  const d = driveAcp(w)
+  d.run.start(cmd(w, 'CARD')) // no auto answer: the card stays open
+  await d.until((e) => e.type === 'permission')
+  const pid = d.seen().pid
+  assert.equal(alive(pid), true)
+  d.run.cancel()
+  assert.equal(((await d.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, 'The run was stopped.')
+  assert.equal(d.events.some((e) => e.type === 'permissionClosed'), true)
+  for (let i = 0; i < 100 && alive(pid); i++) await new Promise((r) => setTimeout(r, 50))
+  assert.equal(alive(pid), false)
+  assert.equal(d.run.answer('nope', true), false)
 })
 
 // ---- settings and sign-in ----

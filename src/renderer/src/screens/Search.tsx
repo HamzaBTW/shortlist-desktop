@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { activeWaiting, clearableRanked, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../../shared/search'
+import { activeWaiting, clearableRanked, verdictKey, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../../shared/search'
 import { PermissionCard, QuestionCard } from '../components/AskCards'
 import { FitRing } from '../components/FitRing'
 import { Markdown } from '../components/Markdown'
@@ -53,6 +53,11 @@ function ResultCard(props: {
 }) {
   const { r, pick, started, canRun, onCheck, onPick } = props
   const { t } = useTranslation()
+  const verdictLabel = (raw: string): string => {
+    const k = verdictKey(raw)
+    if (k) return t(`fit.verdict.${k}`)
+    return /\bfit\b/i.test(raw) ? raw : t('search.verdict', { verdict: raw })
+  }
   const meta = [r.location, r.deadline && t('card.deadline', { date: r.deadline })].filter(Boolean).join(' · ')
 
   return (
@@ -72,7 +77,7 @@ function ResultCard(props: {
         <span className="sl-badge sl-badge--muted">{r.sourceLabel === 'other' ? r.portal || t('source.other') : t(`source.${r.sourceLabel}`)}</span>
         {r.verdict && (
           <span className="sl-badge sl-badge--info">
-            {t(`fit.verdict.${r.verdict.toLowerCase()}`, { defaultValue: t('search.verdict', { verdict: r.verdict }) })}
+            {verdictLabel(r.verdict)}
           </span>
         )}
         {r.locationVerdict && r.locationVerdict !== 'PASS' && (

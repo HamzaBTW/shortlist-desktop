@@ -6,7 +6,7 @@ import { isSetupInput, NO_INPUT_COMMANDS, ONLY_NO_INPUT, RUNNABLE_COMMANDS, type
 import { Channels, type RunStartResult } from '../shared/ipc'
 import { ClaudeCodeRun } from './engine/claude-code'
 import { CodexRun } from './engine/codex-cli'
-import { AntigravityRun } from './engine/antigravity-cli'
+import { AntigravityRun } from './engine/antigravity-acp'
 import { newDocs, snapshotDocs } from './doc-files'
 import { isScrapeInput } from '../shared/slots'
 import { isPageReport } from '../shared/links'
@@ -101,10 +101,17 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
         save: (id, cmd, data) => void store.saveApiSession(ws.path, id, cmd, data)
       }
     })
-  } else if (engine === 'codex' || engine === 'antigravity') {
-    // Their own sandbox and approval rules apply; this app's cards can't reach them.
-    const deps = { workspace: ws.path, appName: APP_NAME, options: { acceptEdits, allowWeb, command }, emit: emitTo(target, command, drafted, false) }
-    run = engine === 'codex' ? new CodexRun(deps) : new AntigravityRun(deps)
+  } else if (engine === 'antigravity') {
+    // agy's ACP mode asks before commands and web tools, so this app's rules and cards apply to those.
+    run = new AntigravityRun({
+      workspace: ws.path,
+      appName: APP_NAME,
+      options: { acceptEdits, allowWeb, command, autoApprove: s.autoApprove, shellAllow: readShellAllowList(ws.path) },
+      emit: emitTo(target, command, drafted, false)
+    })
+  } else if (engine === 'codex') {
+    // Codex's own sandbox and approval rules apply; this app's cards can't reach them.
+    run = new CodexRun({ workspace: ws.path, appName: APP_NAME, options: { acceptEdits, allowWeb, command }, emit: emitTo(target, command, drafted, false) })
   } else {
     run = new ClaudeCodeRun(
       ws.path,

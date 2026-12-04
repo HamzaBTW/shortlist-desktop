@@ -25,10 +25,13 @@ export const codexEnv = (): NodeJS.ProcessEnv => scrubbedEnv()
  *  - --ignore-user-config: the person's ~/.codex/config.toml (profiles, MCP servers, a looser
  *    sandbox) does not apply; the login still does
  *  - network off in the sandbox unless the person let web lookups go ahead
+ *  - Windows: --ignore-user-config also drops Codex's Windows sandbox driver, and then every
+ *    command is refused as blocked by policy. `windows.sandbox=unelevated` puts it back (no
+ *    administrator prompt); it is still Codex's own sandbox, writes only inside the folder.
  */
-export function codexArgs(opts: CliOptions, resume?: string): string[] | null {
+export function codexArgs(opts: CliOptions, resume?: string, platform: string = process.platform): string[] | null {
   if (resume !== undefined && !UUID.test(resume)) return null
-  const common = ['--json', '--skip-git-repo-check', '--ignore-user-config', '-c', 'approval_policy=never', '-c', `sandbox_workspace_write.network_access=${opts.allowWeb ? 'true' : 'false'}`]
+  const common = ['--json', '--skip-git-repo-check', '--ignore-user-config', '-c', 'approval_policy=never', '-c', `sandbox_workspace_write.network_access=${opts.allowWeb ? 'true' : 'false'}`, ...(platform === 'win32' ? ['-c', 'windows.sandbox=unelevated'] : [])]
   if (resume === undefined) return ['exec', '--sandbox', 'workspace-write', ...common, '-']
   // `exec resume` has no --sandbox flag; the same setting goes in as a config value.
   return ['exec', 'resume', ...common, '-c', 'sandbox_mode=workspace-write', resume, '-']

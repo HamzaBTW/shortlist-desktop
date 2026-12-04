@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { judge } from '../src/main/engine/policy.ts'
 import { safeWebLink } from '../src/main/links.ts'
 import { parseSeen } from '../src/main/seen.ts'
-import { activeWaiting, clearableRanked, staleSearchJobs } from '../src/shared/search.ts'
+import { activeWaiting, clearableRanked, rankedSnapshot, revivedRankedKeys, staleSearchJobs, verdictKey } from '../src/shared/search.ts'
 import { batchKeys, cleanDropKeys, dropArgs, dropWaiting, type DropDeps } from '../src/main/scrape-drop.ts'
 import { buildBoard } from '../src/renderer/src/board.ts'
 import { newJob } from '../src/renderer/src/jobs.ts'
@@ -272,4 +272,27 @@ test('closing the waiting jobs: keys are checked and batched, and the framework 
   assert.deepEqual(await dropWaiting(dir, ['a'], { ...deps, findPython: () => null }), { ok: false, reason: 'unavailable' })
   assert.deepEqual(await dropWaiting(dir, ['a'], { ...deps, run: async () => ({ code: 1, stdout: '' }) }), { ok: false, reason: 'unavailable' })
   assert.deepEqual(await dropWaiting(dir, ['a'], { ...deps, run: async () => ({ code: 0, stdout: 'not json' }) }), { ok: false, reason: 'unavailable' })
+})
+
+test('revivedRankedKeys: a cleared job a run has just ranked comes back; nothing else changes', () => {
+  const before = rankedSnapshot([{ key: 'old', rankedOn: '2026-12-01' }, { key: 'same', rankedOn: '2026-12-01' }, { key: 'again', rankedOn: '2026-12-01' }])
+  const after = [
+    { key: 'old', rankedOn: '2026-12-01' },
+    { key: 'same', rankedOn: '2026-12-01' },
+    { key: 'again', rankedOn: '2026-12-04' },
+    { key: 'fresh', rankedOn: '2026-12-04' },
+    { key: 'onBoard', rankedOn: '2026-12-04' },
+    { key: 'hid', rankedOn: '2026-12-04' },
+    { key: 'plain', rankedOn: '2026-12-04' }
+  ]
+  const picks = { old: 'cleared', same: 'cleared', again: 'cleared', fresh: 'cleared', onBoard: 'board', hid: 'hidden' } as const
+  assert.deepEqual(revivedRankedKeys(before, after, picks), ['again', 'fresh'])
+  assert.deepEqual(revivedRankedKeys(new Map(), [], picks), [])
+})
+
+test('verdictKey: the band whatever way /rank wrote it', () => {
+  for (const [raw, key] of [['Good Fit', 'good'], ['good', 'good'], ['Strong Fit', 'strong'], ['Poor Fit', 'poor'], ['Moderate Fit', 'moderate'], [' Weak fit ', 'weak']] as const) assert.equal(verdictKey(raw), key, raw)
+  assert.equal(verdictKey('Maybe'), null)
+  assert.equal(verdictKey(''), null)
+  assert.equal(verdictKey('Fit'), null)
 })

@@ -92,3 +92,26 @@ export function staleSearchJobs<T extends { kind: string; phase: string }>(jobs:
 export function activeWaiting(waitingKeys: readonly string[], picks: Record<string, Pick>): string[] {
   return waitingKeys.filter((k) => picks[k] !== 'cleared')
 }
+
+/** key -> rankedOn of the ranked jobs on screen, taken before a search or Rank run starts. */
+export function rankedSnapshot(ranked: readonly { key: string; rankedOn: string }[]): Map<string, string> {
+  return new Map(ranked.map((r) => [r.key, r.rankedOn]))
+}
+
+/**
+ * Jobs a run has just ranked that an earlier Start fresh had cleared: new to the ranked list, or
+ * ranked again on a different date. They come back; a cleared job that did not change stays gone,
+ * and a board or hidden pick is never touched.
+ */
+export function revivedRankedKeys(before: ReadonlyMap<string, string>, after: readonly { key: string; rankedOn: string }[], picks: Record<string, Pick>): string[] {
+  return after.filter((r) => picks[r.key] === 'cleared' && (!before.has(r.key) || before.get(r.key) !== r.rankedOn)).map((r) => r.key)
+}
+
+const VERDICTS = ['strong', 'good', 'moderate', 'weak', 'poor'] as const
+export type VerdictKey = (typeof VERDICTS)[number]
+
+/** /rank writes "Good Fit", "Strong Fit" ...: the band's key, or null for any other wording. */
+export function verdictKey(raw: string): VerdictKey | null {
+  const k = raw.trim().replace(/\s+fit$/i, '').toLowerCase()
+  return (VERDICTS as readonly string[]).includes(k) ? (k as VerdictKey) : null
+}

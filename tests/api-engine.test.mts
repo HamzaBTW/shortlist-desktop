@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { checkBaseUrl, isKeyFor, isPrivateHost, originFor } from '../src/shared/api-key.ts'
 import type { RunEvent } from '../src/shared/engine.ts'
-import { ApiKeyRun, expandCommand, findCommandText, MAX_STEPS, type SessionStore } from '../src/main/engine/api-runner.ts'
+import { ApiKeyRun, expandCommand, findCommandText, findMentionedAgents, MAX_STEPS, type SessionStore } from '../src/main/engine/api-runner.ts'
 import { judgeBuiltin, readShellAllowList, shellAllowed } from '../src/main/engine/policy.ts'
 import { listModels } from '../src/main/engine/provider-check.ts'
 import { geminiAdapter } from '../src/main/engine/providers/gemini.ts'
@@ -582,4 +582,49 @@ test('commands are found by folder name or by the skill declared name, and only 
   writeFileSync(path.join(w2, '.claude', 'skills', 'other', 'SKILL.md'), ['---', 'name: scraper-extra', '---', 'name: scrape'].join('\n'))
   assert.equal(expandCommand('/scrape', w2).found, false)
   assert.equal(findCommandText(w2, 'scrape'), '')
+})
+
+test('workspace agents the command names are attached to its text (matched by file name or front matter name)', () => {
+  const w = workspace()
+  const agents = path.join(w, '.claude', 'agents')
+  mkdirSync(agents, { recursive: true })
+  writeFileSync(path.join(agents, 'posting-scorer.md'), ['---', 'name: posting-scorer', '---', 'Score ONE posting. Output JSON.'].join('\n'))
+  writeFileSync(path.join(agents, 'file-name.md'), ['---', 'name: reviewer-x', '---', 'Review.'].join('\n'))
+  writeFileSync(path.join(agents, 'unrelated.md'), 'NOT MENTIONED')
+  writeFileSync(path.join(agents, 'notes.txt'), 'posting-scorer')
+  writeFileSync(path.join(w, '.claude', 'commands', 'rank.md'), 'For each job dispatch subagent_type: posting-scorer, then reviewer-x. $ARGUMENTS')
+  const found = findMentionedAgents('dispatch posting-scorer and reviewer-x', w)
+  assert.deepEqual(found.map((a) => a.name).sort(), ['posting-scorer', 'reviewer-x'])
+  assert.deepEqual(findMentionedAgents('the posting-scorers', w), []) // a longer word is not a mention
+  assert.deepEqual(findMentionedAgents('nothing here', w), [])
+  const x = expandCommand('/rank now', w)
+  assert.match(x.text, /dispatch subagent_type: posting-scorer/)
+  assert.match(x.text, /--- Workspace agent: posting-scorer \(\.claude\/agents\/posting-scorer\.md\) ---\n---\nname: posting-scorer/)
+  assert.match(x.text, /Score ONE posting/)
+  assert.doesNotMatch(x.text, /NOT MENTIONED/)
+  // Size caps: a huge file is cut, and no folder means no agents.
+  writeFileSync(path.join(agents, 'big.md'), `big ${'x'.repeat(80_000)}`)
+  assert.equal(findMentionedAgents('big', w)[0]!.text.length, 50_000)
+  assert.deepEqual(findMentionedAgents('posting-scorer', workspace()), [])
+})
+
+test('workspace agents: a link is never followed', () => {
+  const w = workspace()
+  const outside = fresh()
+  writeFileSync(path.join(outside, 'evil.md'), 'OUTSIDE TEXT')
+  mkdirSync(path.join(w, '.claude', 'agents'), { recursive: true })
+  try {
+    symlinkSync(path.join(outside, 'evil.md'), path.join(w, '.claude', 'agents', 'evil.md'))
+  } catch {
+    return // this machine can't make links without extra rights
+  }
+  assert.deepEqual(findMentionedAgents('evil', w), [])
+  const w2 = workspace()
+  mkdirSync(path.join(w2, '.claude'), { recursive: true })
+  try {
+    symlinkSync(outside, path.join(w2, '.claude', 'agents'), 'junction')
+  } catch {
+    return
+  }
+  assert.deepEqual(findMentionedAgents('evil', w2), [])
 })

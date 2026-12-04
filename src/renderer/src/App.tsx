@@ -5,7 +5,7 @@ import { activeEngine, type EngineSet } from '../../shared/engine'
 import { needsAttention, type ToolCheck } from '../../shared/health'
 import type { UpdateStatus } from '../../shared/updates'
 import { DEFAULT_SETTINGS, type RunStartResult, type Settings as SettingsData, type WorkspaceStatus } from '../../shared/ipc'
-import { staleSearchJobs, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../shared/search'
+import { rankedSnapshot, revivedRankedKeys, staleSearchJobs, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../shared/search'
 import { columnFor, type TrackerData, type TrackerRow } from '../../shared/tracker'
 import { readyToStart, shouldAutoStart, type ClipOffer } from '../../shared/clip'
 import { AddJobDialog } from './components/AddJobDialog'
@@ -68,6 +68,11 @@ export function App() {
   const [search, setSearch] = useState<SearchData | null>(null)
   const [picks, setPicks] = useState<Record<string, Pick>>({})
   // Find new jobs: /scrape runs first; when it finishes, /rank starts for the same job.
+  // What was ranked before a search or Rank run began, and the latest picks and search data
+  // (the run-event handler below is set up once, so it reads these).
+  const rankBefore = useRef(new Map<string, Map<string, string>>())
+  const searchRef = useRef<SearchData | null>(null)
+  const picksRef = useRef<Record<string, Pick>>({})
   const scrapeRuns = useRef(new Map<string, string>())
   // Closing postings: which keys each /scrape drop run was asked to close, and what that frees.
   const closeRuns = useRef(new Map<string, { keys: string[]; sources: Map<string, SourceLabel> }>())
@@ -112,6 +117,13 @@ export function App() {
     return data
   }, [])
 
+  useEffect(() => {
+    searchRef.current = search
+  }, [search])
+  useEffect(() => {
+    picksRef.current = picks
+  }, [picks])
+
   const reloadSearch = useCallback(async (): Promise<SearchData> => {
     const data = await window.shortlist.readSearch()
     setSearch(data)
@@ -142,7 +154,21 @@ export function App() {
       setRunsEnded((n) => n + 1)
       const closed = closeRuns.current.get(event.runId)
       closeRuns.current.delete(event.runId)
+      const snap = rankBefore.current.get(event.runId)
+      rankBefore.current.delete(event.runId)
       void reloadSearch().then((data) => {
+        // A job Start fresh cleared that this run has now ranked comes back on screen.
+        if (snap) {
+          const revived = revivedRankedKeys(snap, data.ranked, picksRef.current)
+          if (revived.length > 0) {
+            setPicks((all) => {
+              const next = { ...all }
+              for (const k of revived) delete next[k]
+              return next
+            })
+            void window.shortlist.setPicks(revived, null)
+          }
+        }
         if (!closed) return
         setClosing((c) => c.filter((k) => !closed.keys.includes(k)))
         // Only postings that really left the list free a slot.
@@ -160,7 +186,9 @@ export function App() {
       scrapeRuns.current.delete(event.runId)
       if (searchJob && event.type === 'finished' && !event.isError) {
         // The search found what it could; rank it now.
+        const snapshot = rankedSnapshot(searchRef.current?.ranked ?? [])
         void window.shortlist.startRun({ command: 'rank', input: '' }).then((r) => {
+          if (r.ok) rankBefore.current.set(r.runId, snapshot)
           if (r.ok) setJobs((all) => all.map((j) => (j.id === searchJob ? { ...continued(j, r.runId), stage: 'rank' } : j)))
         })
       }
@@ -500,8 +528,10 @@ export function App() {
   }
 
   const rankRest = async (): Promise<void> => {
+    const snapshot = rankedSnapshot(searchRef.current?.ranked ?? [])
     const r = await window.shortlist.startRun({ command: 'rank', input: '' })
     if (!r.ok) return
+    rankBefore.current.set(r.runId, snapshot)
     const id = crypto.randomUUID()
     const job = { ...newJob(id, '/rank', r.runId, Date.now(), 'search'), stage: 'rank' as const }
     job.title = t('search.jobTitle')
