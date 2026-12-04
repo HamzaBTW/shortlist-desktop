@@ -474,16 +474,21 @@
     "open": "Open posting",
     "fresh": {
       "title": "Start fresh",
-      "body": "Clears this list so you can search again on a clean screen. Visible and hidden results are cleared from Shortlist. Jobs on your board stay. Nothing in your folder is changed: seen_jobs.json stays as it is.",
+      "body": "Clears this list so you can search again on a clean screen. Ranked results, visible and hidden, are cleared from Shortlist, and so is the report of the last search. Jobs on your board stay. Jobs that were found but never ranked are also closed in your folder's list by the framework's own tool (no AI), so the next search doesn't rank them again.",
       "button_one": "Clear 1 result",
       "button_other": "Clear {{count}} results"
     },
     "clear": {
       "button": "Start fresh",
-      "ask_one": "Clear this 1 result? Jobs on your board stay.",
-      "ask_other": "Clear all {{count}} results? Jobs on your board stay.",
-      "askHidden_one": "Clear this 1 result (it is hidden)? Jobs on your board stay.",
-      "askHidden_other": "Clear all {{count}} results (including {{hidden}} hidden)? Jobs on your board stay.",
+      "partRanked_one": "{{count}} ranked job",
+      "partRanked_other": "{{count}} ranked jobs",
+      "partHidden_one": "{{count}} hidden",
+      "partHidden_other": "{{count}} hidden",
+      "partWaiting_one": "{{count}} job found but not ranked",
+      "partWaiting_other": "{{count}} jobs found but not ranked",
+      "and": " and ",
+      "ask": "Clear {{what}}? Jobs on your board stay.",
+      "waitingNote": "The ones not ranked are also closed in your folder's list, so they aren't ranked later.",
       "yes": "Clear list",
       "no": "Keep"
     },

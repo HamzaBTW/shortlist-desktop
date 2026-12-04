@@ -49,6 +49,8 @@ export interface SearchData {
   ranked: RankedJob[]
   /** Found but not ranked yet (status new or unreachable). */
   waiting: number
+  /** The keys of those (the same entries, for Start fresh). */
+  waitingKeys: string[]
   /** The most recent rank date, YYYY-MM-DD. */
   lastRanked: string | null
   /** Postings per source from the latest search (entries first seen on the most recent date; closed ones left out). */
@@ -60,14 +62,33 @@ export interface SearchData {
   error?: 'unreadable' | 'tooLarge'
 }
 
+/** What closing the waiting jobs did: how many were closed, or why nothing was (no tool, no Python). */
+export type DropWaitingResult = { ok: true; dropped: number } | { ok: false; reason: 'unavailable' | 'badInput' }
+
 /** What the person decided about a ranked job, kept by the app (not in the folder). */
 /** 'cleared' = removed by Start fresh: gone from the list, not counted as hidden. */
 export type Pick = 'board' | 'hidden' | 'cleared'
 
 /**
- * What Start fresh clears: every listed ranked job, visible or hidden, except those already on
- * the board, already started, or cleared earlier. Unranked "Missing details" are not ranked jobs.
+ * What Start fresh clears among the ranked jobs: every one listed, visible or hidden, and also one
+ * that was started (an application started from it lives on the board as its own job, whatever
+ * the pick says). Only a job added to the board and not started yet keeps its pick, because that
+ * pick is what puts it on the board. Cleared ones are already gone.
  */
 export function clearableRanked<T extends { key: string }>(ranked: T[], picks: Record<string, Pick>, started: Set<string>): T[] {
-  return ranked.filter((r) => picks[r.key] !== 'cleared' && picks[r.key] !== 'board' && !started.has(r.key))
+  return ranked.filter((r) => picks[r.key] !== 'cleared' && !(picks[r.key] === 'board' && !started.has(r.key)))
+}
+
+/**
+ * The finished or failed search runs Start fresh removes (their report and "blocked for your safety"
+ * cards), none at all while a search is still running. A finished turn has the phase 'waiting'.
+ */
+export function staleSearchJobs<T extends { kind: string; phase: string }>(jobs: T[]): T[] {
+  const searches = jobs.filter((j) => j.kind === 'search')
+  return searches.some((j) => j.phase === 'running') ? [] : searches
+}
+
+/** Found-but-unranked jobs still on screen: the ones Start fresh has not cleared. */
+export function activeWaiting(waitingKeys: readonly string[], picks: Record<string, Pick>): string[] {
+  return waitingKeys.filter((k) => picks[k] !== 'cleared')
 }

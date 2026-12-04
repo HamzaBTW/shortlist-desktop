@@ -5,7 +5,7 @@ import { activeEngine, type EngineSet } from '../../shared/engine'
 import { needsAttention, type ToolCheck } from '../../shared/health'
 import type { UpdateStatus } from '../../shared/updates'
 import { DEFAULT_SETTINGS, type RunStartResult, type Settings as SettingsData, type WorkspaceStatus } from '../../shared/ipc'
-import type { IncompleteJob, Pick, RankedJob, SearchData } from '../../shared/search'
+import { staleSearchJobs, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../shared/search'
 import { columnFor, type TrackerData, type TrackerRow } from '../../shared/tracker'
 import { readyToStart, shouldAutoStart, type ClipOffer } from '../../shared/clip'
 import { AddJobDialog } from './components/AddJobDialog'
@@ -534,13 +534,30 @@ export function App() {
     void window.shortlist.setPick(key, value)
   }
 
-  const clearPicks = (keys: string[]): void => {
+  /**
+   * Start fresh. Everything cleared goes to 'cleared' in the app at once, so the screen drops to zero
+   * even if the folder's tool isn't there. The found-but-unranked jobs are also closed in the folder
+   * by the framework's own tool, so the next search or Rank doesn't spend time on them again. A
+   * finished or failed search's report and blocked-for-safety card go too (never a running one).
+   */
+  const clearPicks = (rankedKeys: string[], waitingKeys: string[]): void => {
+    const keys = [...new Set([...rankedKeys, ...waitingKeys])]
     setPicks((all) => {
       const next = { ...all }
       for (const k of keys) next[k] = 'cleared'
       return next
     })
     void window.shortlist.setPicks(keys, 'cleared')
+    if (waitingKeys.length > 0) void window.shortlist.dropWaiting(waitingKeys).then(() => reloadSearch())
+    // 'waiting' is a finished turn here (its report is what is on screen); only a running one stays.
+    const stale = staleSearchJobs(jobs)
+    if (stale.length > 0) {
+      for (const j of stale) {
+        void window.shortlist.deleteJob(j.id)
+        saved.current.delete(j.id)
+      }
+      setJobs((all) => all.filter((j) => !stale.some((s) => s.id === j.id)))
+    }
   }
 
   const openJob = (id: string): void => {

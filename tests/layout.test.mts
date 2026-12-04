@@ -7,7 +7,7 @@ const css = readFileSync('src/renderer/src/styles/app.css', 'utf8')
 
 test('Settings tabs and the Search toolbar have all their text, with singular and plural forms', () => {
   for (const id of ['folder', 'engines', 'permissions', 'search', 'app']) assert.ok(en.settings.tabs[id], id)
-  for (const key of ['ask', 'askHidden']) {
+  for (const key of ['partRanked', 'partHidden', 'partWaiting']) {
     assert.ok(en.search.clear[`${key}_one`] && en.search.clear[`${key}_other`], key)
   }
   assert.ok(en.search.fresh.button_one && en.search.fresh.button_other)

@@ -8,6 +8,7 @@ import type { UpdateStatus } from './updates'
 import type { CardSummary } from './profile'
 import type { OutcomeStages, SkillReport } from './reports'
 import type { ToolCheck } from './health'
+import type { DropWaitingResult } from './search'
 import type { McpSaveRequest, McpSaveResult, McpServerView, McpTestResult } from './mcp'
 import type { KeyInfo, ModelsResult, ProviderId, SaveKeyRequest, SaveKeyResult } from './api-key'
 import { RUN_ENGINES, type ContinueRun, type EngineSet, type RunEvent, type SignInEngine, type StartRun } from './engine.ts'
@@ -126,6 +127,7 @@ export const Channels = {
   jobsDelete: 'jobs:delete',
   trackerRead: 'tracker:read',
   searchRead: 'search:read',
+  searchDropWaiting: 'search:dropWaiting',
   picksList: 'picks:list',
   picksSet: 'picks:set',
   picksSetMany: 'picks:set-many',
@@ -220,6 +222,12 @@ export interface ShortlistApi {
   readTracker(): Promise<TrackerData>
   /** Jobs /scrape found and /rank scored (seen_jobs.json, read-only). */
   readSearch(): Promise<SearchData>
+  /**
+   * Start fresh, for found-but-unranked jobs: closes them with the framework's own
+   * tools/scrape_state.py (plain Python, no AI), so the next search doesn't rank them again.
+   * Only entries that are still "new" can be closed; anything else is left as it is.
+   */
+  dropWaiting(keys: string[]): Promise<DropWaitingResult>
   /** "Add to board" / "Hide" decisions on ranked jobs (the app's own store). */
   listPicks(): Promise<Record<string, Pick>>
   setPick(key: string, pick: Pick | null): Promise<boolean>

@@ -11,6 +11,7 @@ import { detectAll } from './engine/claude-code'
 import { openSignIn } from './engine/sign-in'
 import { isSignInEngine } from '../shared/engine'
 import { keyInfo, modelsFor, removeKey, saveKey, useProvider } from './engine/api-key'
+import { dropWaiting } from './scrape-drop'
 import { mcpAdd, mcpList, mcpRemove, mcpSetEnabled, mcpTest } from './engine/mcp'
 import { effectiveEngine } from '../shared/api-key'
 import { checkComputer, defaultDeps } from './health'
@@ -150,6 +151,10 @@ export function registerIpc(): void {
   handle(Channels.trackerRead, () => {
     const ws = workspacePath()
     return ws ? readTracker(ws) : { found: false, rows: [] }
+  })
+  handle(Channels.searchDropWaiting, (_event, keys) => {
+    const ws = workspacePath()
+    return ws ? dropWaiting(ws, keys) : { ok: false, reason: 'unavailable' }
   })
   handle(Channels.searchRead, () => {
     const ws = workspacePath()

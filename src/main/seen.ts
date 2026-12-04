@@ -16,6 +16,7 @@ const empty = (found: boolean, error?: SearchData['error']): SearchData => ({
   found,
   ranked: [],
   waiting: 0,
+  waitingKeys: [],
   lastRanked: null,
   perSource: noCounts(),
   searchedOn: null,
@@ -57,7 +58,7 @@ export function parseSeen(text: string, trackerKeys: Set<string>): SearchData {
   const data = JSON.parse(text) as { seen?: unknown }
   const seen = typeof data.seen === 'object' && data.seen !== null ? (data.seen as Record<string, unknown>) : {}
   const ranked: RankedJob[] = []
-  let waiting = 0
+  const waitingKeys: string[] = []
   let lastRanked: string | null = null
   const incomplete: IncompleteJob[] = []
   const stamped: { source: SourceLabel; firstSeen: string }[] = []
@@ -70,7 +71,7 @@ export function parseSeen(text: string, trackerKeys: Set<string>): SearchData {
       stamped.push({ source: sourceOf(str(e['portal'], 80)), firstSeen: str(e['first_seen'], 10) })
     }
     if (status === 'new' || status === 'unreachable') {
-      waiting++
+      if (e['dropped'] !== true) waitingKeys.push(key.slice(0, 300))
       const missing = Array.isArray(e['missing_details'])
         ? DETAILS.filter((d): d is Detail => (e['missing_details'] as unknown[]).includes(d))
         : []
@@ -114,5 +115,5 @@ export function parseSeen(text: string, trackerKeys: Set<string>): SearchData {
   for (const x of stamped) if (searchedOn && x.firstSeen === searchedOn) perSource[x.source]++
   const order = (j: IncompleteJob): number => ['linkedin', 'freehire', 'indeed', 'careers', 'other'].indexOf(j.sourceLabel)
   incomplete.sort((a, b) => b.missing.length - a.missing.length || order(a) - order(b) || a.title.localeCompare(b.title))
-  return { found: true, ranked, waiting, lastRanked, perSource, searchedOn, incomplete }
+  return { found: true, ranked, waiting: waitingKeys.length, waitingKeys, lastRanked, perSource, searchedOn, incomplete }
 }

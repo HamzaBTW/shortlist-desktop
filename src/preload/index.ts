@@ -42,6 +42,7 @@ const api: ShortlistApi = {
   deleteJob: (id) => ipcRenderer.invoke(Channels.jobsDelete, id),
   readTracker: () => ipcRenderer.invoke(Channels.trackerRead),
   readSearch: () => ipcRenderer.invoke(Channels.searchRead),
+  dropWaiting: (keys) => ipcRenderer.invoke(Channels.searchDropWaiting, keys),
   listPicks: () => ipcRenderer.invoke(Channels.picksList),
   setPick: (key, pick) => ipcRenderer.invoke(Channels.picksSet, { key, pick }),
   setPicks: (keys, pick) => ipcRenderer.invoke(Channels.picksSetMany, { keys, pick }),

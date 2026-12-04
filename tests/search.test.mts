@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { judge } from '../src/main/engine/policy.ts'
 import { safeWebLink } from '../src/main/links.ts'
 import { parseSeen } from '../src/main/seen.ts'
-import { clearableRanked } from '../src/shared/search.ts'
+import { activeWaiting, clearableRanked, staleSearchJobs } from '../src/shared/search.ts'
+import { batchKeys, cleanDropKeys, dropArgs, dropWaiting, type DropDeps } from '../src/main/scrape-drop.ts'
 import { buildBoard } from '../src/renderer/src/board.ts'
 import { newJob } from '../src/renderer/src/jobs.ts'
 
@@ -28,6 +32,7 @@ test('found jobs: only ranked ones, best first, tracker rows left out, big text 
   const data = parseSeen(SEEN, new Set(['gamma|pm']))
   assert.deepEqual(data.ranked.map((r) => r.company), ['Acme', 'Beta'])
   assert.equal(data.waiting, 2)
+  assert.deepEqual(data.waitingKeys, ['delta--x', 'eps--y'])
   assert.equal(data.lastRanked, '2026-10-31')
   const acme = data.ranked[0]!
   assert.equal(acme.score, 82)
@@ -198,14 +203,73 @@ test('session commands: oldest forgotten past the cap', () => {
   assert.equal(s.commandFor('s204'), 'apply')
 })
 
-test('Start fresh clears visible and hidden results but keeps board, started and cleared ones', () => {
-  const ranked = ['a', 'b', 'c', 'd', 'e', 'f'].map((key) => ({ key }))
-  const picks = { b: 'hidden', c: 'board', e: 'cleared' } as const
+test('Start fresh clears visible, hidden and started results; only an unstarted board job and cleared ones stay', () => {
+  const ranked = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((key) => ({ key }))
+  // b hidden; c on the board (not started); d started; e cleared before; g started AND hidden.
+  const picks = { b: 'hidden', c: 'board', e: 'cleared', g: 'hidden' } as const
   assert.deepEqual(
-    clearableRanked(ranked, picks, new Set(['d'])).map((r) => r.key),
-    ['a', 'b', 'f']
+    clearableRanked(ranked, picks, new Set(['d', 'g'])).map((r) => r.key),
+    ['a', 'b', 'd', 'f', 'g']
   )
-  // Only hidden jobs left: the button still has something to clear.
-  assert.deepEqual(clearableRanked([{ key: 'b' }], picks, new Set()).map((r) => r.key), ['b'])
+  // A started job that was also hidden used to be stuck: it is clearable now, so the button is there.
+  assert.deepEqual(clearableRanked([{ key: 'g' }], { g: 'hidden' }, new Set(['g'])).map((r) => r.key), ['g'])
+  // Added to the board and then started: the application lives on the board as its own job, so the pick can go.
+  assert.deepEqual(clearableRanked([{ key: 'h' }], { h: 'board' }, new Set(['h'])).map((r) => r.key), ['h'])
+  assert.deepEqual(clearableRanked([{ key: 'c' }], { c: 'board' }, new Set()), [])
   assert.deepEqual(clearableRanked([], {}, new Set()), [])
+})
+
+test('waiting jobs: their keys are listed (dropped ones are not) and Start fresh clears them from the screen', () => {
+  const data = parseSeen(JSON.stringify({ seen: { n1: { status: 'new', title: 'A', company: 'X', missing_details: ['salary'] }, n2: { status: 'new', dropped: true }, u1: { status: 'unreachable' }, r1: { status: 'ranked', rank_score: 5, title: 'T', company: 'C' } } }), new Set())
+  assert.deepEqual(data.waitingKeys, ['n1', 'u1'])
+  assert.equal(data.waiting, 2)
+  assert.deepEqual(activeWaiting(data.waitingKeys, { n1: 'cleared' }), ['u1'])
+  assert.deepEqual(activeWaiting(data.waitingKeys, { n1: 'cleared', u1: 'cleared' }), [])
+  assert.deepEqual(activeWaiting([], {}), [])
+})
+
+test('Start fresh removes the finished or failed search reports and blocked cards, never a running search', () => {
+  const jobs = [
+    { id: '1', kind: 'search', phase: 'waiting' },
+    { id: '2', kind: 'search', phase: 'failed' },
+    { id: '3', kind: 'apply', phase: 'waiting' },
+    { id: '4', kind: 'report', phase: 'waiting' }
+  ]
+  assert.deepEqual(staleSearchJobs(jobs).map((j) => j.id), ['1', '2'])
+  assert.deepEqual(staleSearchJobs([...jobs, { id: '5', kind: 'search', phase: 'running' }]), [])
+  assert.deepEqual(staleSearchJobs([]), [])
+})
+
+test('closing the waiting jobs: keys are checked and batched, and the framework tool gets them without a shell', async () => {
+  assert.equal(cleanDropKeys('x'), null)
+  assert.equal(cleanDropKeys([1]), null)
+  assert.equal(cleanDropKeys(['a\nb']), null)
+  assert.equal(cleanDropKeys(Array(2001).fill('k')), null)
+  assert.deepEqual(cleanDropKeys(['a', 'a', 'b,c', '--keys=x']), ['a', '--keys=x']) // duplicates and keys with a comma are left out
+  const batches = batchKeys(Array.from({ length: 100 }, (_, i) => `${'k'.repeat(200)}${i}`))
+  assert.ok(batches.length > 1)
+  assert.equal(batches.flat().length, 100)
+  assert.ok(batches.every((b) => b.join(',').length <= 6200))
+  assert.deepEqual(dropArgs('/ws/tools/scrape_state.py', ['a', '-b']), ['-I', '/ws/tools/scrape_state.py', 'drop', '--keys=a,-b'])
+
+  const dir = mkdtempSync(join(tmpdir(), 'drop-'))
+  mkdirSync(join(dir, 'tools'))
+  const calls: string[][] = []
+  const deps: DropDeps = {
+    findPython: (name) => `/py/${name}`,
+    run: async (_py, args) => (calls.push(args), { code: 0, stdout: 'warning\n' + JSON.stringify({ dropped: ['a'], unknown: [], not_dropped: [] }) })
+  }
+  // No tool in the folder (an older framework): nothing runs, the answer says so.
+  assert.deepEqual(await dropWaiting(dir, ['a'], deps), { ok: false, reason: 'unavailable' })
+  assert.equal(calls.length, 0)
+  writeFileSync(join(dir, 'tools', 'scrape_state.py'), '')
+  assert.deepEqual(await dropWaiting(dir, ['a', 'b'], deps), { ok: true, dropped: 1 })
+  assert.equal(calls[0]![0], '-I')
+  assert.equal(calls[0]!.at(-1), '--keys=a,b')
+  assert.deepEqual(await dropWaiting(dir, [], deps), { ok: true, dropped: 0 })
+  assert.deepEqual(await dropWaiting(dir, 'nope', deps), { ok: false, reason: 'badInput' })
+  // Python missing or failing: reported, never thrown.
+  assert.deepEqual(await dropWaiting(dir, ['a'], { ...deps, findPython: () => null }), { ok: false, reason: 'unavailable' })
+  assert.deepEqual(await dropWaiting(dir, ['a'], { ...deps, run: async () => ({ code: 1, stdout: '' }) }), { ok: false, reason: 'unavailable' })
+  assert.deepEqual(await dropWaiting(dir, ['a'], { ...deps, run: async () => ({ code: 0, stdout: 'not json' }) }), { ok: false, reason: 'unavailable' })
 })

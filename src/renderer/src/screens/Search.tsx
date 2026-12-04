@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { clearableRanked, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../../shared/search'
+import { activeWaiting, clearableRanked, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../../shared/search'
 import { PermissionCard, QuestionCard } from '../components/AskCards'
 import { FitRing } from '../components/FitRing'
 import { Markdown } from '../components/Markdown'
@@ -30,8 +30,11 @@ interface SearchProps {
   onRankRest: () => void
   onCheck: (r: RankedJob) => void
   onPick: (key: string, pick: Pick | null) => void
-  /** Start fresh: empty the list (app-side only; the framework's files stay as they are). */
-  onClear: (keys: string[]) => void
+  /**
+   * Start fresh: empty the list. The ranked results are cleared in the app only; the found-but-unranked
+   * ones (second list) are also closed in the folder by the framework's own tool.
+   */
+  onClear: (rankedKeys: string[], waitingKeys: string[]) => void
   /** Saves the job-source numbers (the same setting as in Settings). */
   onSlotsChange: (slots: Slots) => void
 }
@@ -266,15 +269,25 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
   // Start fresh clears what is listed, hidden jobs too, but keeps jobs on the board or already started.
   const clearable = clearableRanked(ranked, picks, started)
   const clearableHidden = clearable.filter((r) => picks[r.key] === 'hidden').length
+  // Found but not ranked yet, and not cleared: the count, "Rank N more", Missing details and Start fresh all use these.
+  const waitingKeys = activeWaiting(search?.waitingKeys ?? [], picks)
+  const incomplete = (search?.incomplete ?? []).filter((i) => picks[i.key] !== 'cleared')
+  const clearTotal = clearable.length + waitingKeys.length
+  const clearWhat = [
+    clearable.length > 0 && t('search.clear.partRanked', { count: clearable.length }) + (clearableHidden > 0 ? ` (${t('search.clear.partHidden', { count: clearableHidden })})` : ''),
+    waitingKeys.length > 0 && t('search.clear.partWaiting', { count: waitingKeys.length })
+  ]
+    .filter(Boolean)
+    .join(t('search.clear.and'))
 
   return (
     <div className="screen">
       <header className="screen__head">
         <h1 className="t-display-lg">{t('nav.search')}</h1>
         <div className="screen__actions">
-          {!running && (search?.waiting ?? 0) > 0 && (
+          {!running && waitingKeys.length > 0 && (
             <button type="button" className="sl-btn" disabled={!canRun} onClick={onRankRest}>
-              {t('search.rankRest', { count: search?.waiting ?? 0 })}
+              {t('search.rankRest', { count: waitingKeys.length })}
             </button>
           )}
           <button type="button" className="sl-btn sl-btn--primary" disabled={!canRun} onClick={onFind}>
@@ -286,7 +299,7 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
       <p className="sl-t-sm">
         {!search?.found
           ? t('search.never')
-          : t('search.summary', { ranked: ranked.length, waiting: search.waiting }) +
+          : t('search.summary', { ranked: ranked.length, waiting: waitingKeys.length }) +
             (search.lastRanked ? ` ${t('search.lastRanked', { date: search.lastRanked })}` : '')}
       </p>
       {search?.found && <SourceCounts search={search} slots={slots} />}
@@ -358,16 +371,17 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
       )}
 
       <div className="results-toolbar" role="toolbar" aria-label={t('search.toolbar')}>
-        {confirmClear && !running && clearable.length > 0 ? (
+        {confirmClear && !running && clearTotal > 0 ? (
           <>
             <span className="sl-t-sm" role="status">
-              {t(clearableHidden > 0 ? 'search.clear.askHidden' : 'search.clear.ask', { count: clearable.length, hidden: clearableHidden })}
+              {t('search.clear.ask', { what: clearWhat })}
+              {waitingKeys.length > 0 && ` ${t('search.clear.waitingNote')}`}
             </span>
             <button
               type="button"
               className="sl-btn sl-btn--sm"
               onClick={() => {
-                onClear(clearable.map((r) => r.key))
+                onClear(clearable.map((r) => r.key), waitingKeys)
                 setConfirmClear(false)
                 setShowHidden(false)
               }}
@@ -380,9 +394,9 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
           </>
         ) : (
           <>
-            {!running && clearable.length > 0 && (
+            {!running && clearTotal > 0 && (
               <button type="button" className="sl-btn sl-btn--sm" onClick={() => setConfirmClear(true)}>
-                {t('search.fresh.button', { count: clearable.length })}
+                {t('search.fresh.button', { count: clearTotal })}
               </button>
             )}
             {hidden.length > 0 && (
@@ -402,7 +416,7 @@ export function Search({ canRun, search, slots, closing, freed, onClose, onRefil
         <SlotFields slots={slots} onChange={onSlotsChange} />
       </details>
 
-      <MissingDetails items={search?.incomplete ?? []} closing={closing} canRun={canRun} onClose={onClose} />
+      <MissingDetails items={incomplete} closing={closing} canRun={canRun} onClose={onClose} />
 
       <div className="results">
         {shown.map((r) => (

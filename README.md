@@ -115,6 +115,7 @@ Uninstalling leaves this folder (and removes the browser registry entries, if th
 ### What Shortlist writes
 - **Your job-search folder:** never written by Shortlist itself. The framework's own commands do that, as in Claude Code. The one exception is "Set up a new folder", which copies the framework into an empty folder you picked.
 - **Update status** records the change with the framework's own `tools/outcome_state.py` (plain Python, no AI, no network). If that tool can't do it, the app runs the `/outcome` command instead.
+- **Start fresh** (Search & rank) clears the ranked results from Shortlist's own list. Jobs that were found but never ranked are also closed with the framework's own `tools/scrape_state.py drop` (plain Python, no AI, no network; it closes only entries that are still new), so the next search doesn't rank them again. If that tool or Python is missing, they are only cleared from the screen.
 - **Export my report** builds the page on this computer, with no AI, and writes it only where you save it (PDF or web page). The PDF is printed in a hidden window with scripts off and no network.
 - PDFs open only from your folder's `cv/` and `cover_letters/`, and only allowlisted profile files open from the Profile screen.
 
