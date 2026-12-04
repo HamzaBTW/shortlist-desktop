@@ -199,7 +199,7 @@
       "claude-code": "your Claude Code",
       "api-key": "your API key",
       "codex": "your Codex CLI",
-      "gemini": "your Gemini CLI"
+      "antigravity": "your Antigravity CLI"
     },
     "cli": {
       "codex": {
@@ -212,15 +212,15 @@
         },
         "caveat": "Runs in Codex's own sandbox: it can write only inside your folder, and web access is off unless you turn off \"Ask before it looks things up online\". Shortlist's Allow once / Deny cards, its protected-file prompts and Indeed connector aren't available here; those are Claude Code features."
       },
-      "gemini": {
-        "name": "Gemini CLI",
-        "privacy": "Uses the Gemini CLI already installed and signed in with your Google account on this computer. Your files are sent to Google only as a task needs them.",
+      "antigravity": {
+        "name": "Antigravity CLI",
+        "privacy": "Uses the Antigravity CLI (agy) already installed and signed in with your Google account on this computer. Your files are sent to Google only as a task needs them.",
         "help": {
-          "signedOut": "Sign in opens Gemini CLI in a terminal window: choose Sign in with Google there, finish in the browser, then close the window and press Check again. (Gemini CLI has no separate sign-in command.)",
-          "notFound": "Install the Gemini CLI from Google, sign in once, then press Check again.",
-          "outdated": "Update the Gemini CLI (run \"npm install -g @google/gemini-cli\" in a terminal), then press Check again."
+          "signedOut": "Sign in opens Antigravity CLI in a terminal window: sign in with Google there, finish in the browser, then close the window and press Check again. (It has no separate sign-in command.)",
+          "notFound": "Install the Antigravity CLI from Google, sign in once, then press Check again.",
+          "outdated": "Update the Antigravity CLI (run \"agy update\" in a terminal), then press Check again."
         },
-        "caveat": "Runs in Gemini's own headless mode: with \"Ask before every file change\" off, file edits inside your folder go ahead and shell commands don't run; with it on, nothing that changes files runs. Shortlist's Allow once / Deny cards and the Indeed connector aren't available here. Sign-in is detected from Gemini's own sign-in file, so a key set in the environment isn't used."
+        "caveat": "Runs in Antigravity's own headless mode with its sandbox on: with \"Ask before every file change\" off, file edits inside your folder go ahead; shell commands are refused either way, so steps that need one (for example a framework script) can't run here. Shortlist's Allow once / Deny cards and the Indeed connector aren't available. Signed-in is checked by asking it for its model list."
       }
     }
   },
@@ -941,7 +941,7 @@
     "none": "No tool servers added.",
     "addTitle": "Add a tool server",
     "template": {
-      "brave": "Brave Search",
+      "brave": "Brave Search (search engine)",
       "tavily": "Tavily",
       "duckduckgo": "DuckDuckGo",
       "custom-stdio": "Custom program",

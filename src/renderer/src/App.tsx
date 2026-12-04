@@ -82,7 +82,7 @@ export function App() {
   trackerRef.current = tracker
 
   const recheckEngine = useCallback(() => {
-    setEngines((e) => (e ? { ...e, claudeCode: { ...e.claudeCode, state: 'checking' }, apiKey: { ...e.apiKey, state: 'checking' }, codex: { ...e.codex, state: 'checking' }, gemini: { ...e.gemini, state: 'checking' } } : e))
+    setEngines((e) => (e ? { ...e, claudeCode: { ...e.claudeCode, state: 'checking' }, apiKey: { ...e.apiKey, state: 'checking' }, codex: { ...e.codex, state: 'checking' }, antigravity: { ...e.antigravity, state: 'checking' } } : e))
     void window.shortlist.detectEngine().then(setEngines)
   }, [])
 

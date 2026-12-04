@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { RUNNABLE_COMMANDS, type PermissionAsk, type Question, type RunEvent } from '../../shared/engine.ts'
 import { parseMcpToolName } from '../../shared/mcp.ts'
@@ -67,12 +67,41 @@ function readIfThere(file: string, max = 200_000): string {
   }
 }
 
+const MAX_SKILL_FOLDERS = 100
+
+/**
+ * The text of a runnable command, read-only and only from inside the folder's .claude:
+ * .claude/commands/<name>.md, else .claude/skills/<name>/SKILL.md, else any skill whose own
+ * front matter says `name: <name>` (e.g. /scrape lives in .claude/skills/job-scraper/SKILL.md).
+ * Only real folders are looked at (never a link that could lead outside), at most 100 of them.
+ */
+export function findCommandText(workspace: string, name: string): string {
+  const claude = path.join(workspace, '.claude')
+  const direct = readIfThere(path.join(claude, 'commands', `${name}.md`)) || readIfThere(path.join(claude, 'skills', name, 'SKILL.md'))
+  if (direct) return direct
+  let dirs: string[]
+  try {
+    dirs = readdirSync(path.join(claude, 'skills'), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .slice(0, MAX_SKILL_FOLDERS)
+  } catch {
+    return ''
+  }
+  for (const dir of dirs) {
+    const text = readIfThere(path.join(claude, 'skills', dir, 'SKILL.md'))
+    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1]
+    const declared = front ? /^name:[ \t]*["']?([A-Za-z0-9_-]+)["']?[ \t]*$/m.exec(front)?.[1] : undefined
+    if (declared === name) return text
+  }
+  return ''
+}
+
 /** "/apply <text>" -> the command file's text with $ARGUMENTS filled in; anything else is returned as is. */
 export function expandCommand(prompt: string, workspace: string): { text: string; command: string | undefined; found: boolean } {
   const m = /^\/([a-z-]+)(?:[ \t]+([\s\S]*))?$/.exec(prompt)
   if (!m || !(RUNNABLE_COMMANDS as readonly string[]).includes(m[1]!)) return { text: prompt, command: undefined, found: true }
-  // A command is .claude/commands/<name>.md; some (like /upskill) are skills: .claude/skills/<name>/SKILL.md.
-  const body = readIfThere(path.join(workspace, '.claude', 'commands', `${m[1]}.md`)) || readIfThere(path.join(workspace, '.claude', 'skills', m[1]!, 'SKILL.md'))
+  const body = findCommandText(workspace, m[1]!)
   if (!body) return { text: prompt, command: m[1], found: false }
   const args = m[2] ?? ''
   const text = body.replace(/\$ARGUMENTS/g, () => args).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')

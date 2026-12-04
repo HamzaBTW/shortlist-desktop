@@ -6,7 +6,7 @@ import { APP_NAME } from '../../shared/app-info'
 import type { KeyInfo } from '../../shared/api-key'
 import type { EngineSet, EngineStatus, PermissionAsk, Question, RunEvent } from '../../shared/engine'
 import { detectCodex } from './codex-cli'
-import { detectGemini } from './gemini-cli'
+import { detectAntigravity } from './antigravity-cli'
 import { apiKeyEnv, childEnv } from './env'
 import { findClaude, parseVersion, versionAtLeast, type ClaudeBinary } from './find'
 import { indeedTool, judge } from './policy'
@@ -56,12 +56,12 @@ async function probeProgram(): Promise<{ bin: ClaudeBinary | null; status: Engin
  * saved key instead (the program runs with the key, signed in or not).
  */
 export async function detectAll(active: EngineSet['active'], key: KeyInfo, workspace: string | null = null): Promise<EngineSet> {
-  const [{ bin, status }, codex, gemini] = await Promise.all([probeProgram(), detectCodex(workspace), detectGemini(workspace)])
+  const [{ bin, status }, codex, antigravity] = await Promise.all([probeProgram(), detectCodex(workspace), detectAntigravity(workspace)])
   // The API-key engine is built in: it needs no program, only a provider that is set up.
   const configured = key.providers?.find((p) => p.provider === key.provider)?.ready === true
   const apiKey: EngineStatus = { engine: 'api-key', state: configured ? 'ready' : 'noKey', key }
   const claudeCode = bin && status.state === 'ready' ? await signedIn(bin, status) : status
-  return { active, claudeCode, apiKey, codex, gemini }
+  return { active, claudeCode, apiKey, codex, antigravity }
 }
 
 async function signedIn(bin: ClaudeBinary, base: EngineStatus): Promise<EngineStatus> {

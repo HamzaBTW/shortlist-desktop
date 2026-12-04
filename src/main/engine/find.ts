@@ -105,9 +105,9 @@ export function versionAtLeast(version: string, min: string): boolean {
   return true
 }
 
-// ---- Codex CLI and Gemini CLI ----
+// ---- Codex CLI and Antigravity CLI ----
 
-export type CliKind = 'codex' | 'gemini'
+export type CliKind = 'codex' | 'agy'
 
 export interface CliBinary {
   path: string
@@ -119,23 +119,23 @@ export interface CliBinary {
 
 /**
  * Where these programs usually live, besides PATH: npm's global folder, the user's ~/.local/bin,
- * Homebrew, and the folder OpenAI's installer uses on Windows.
+ * Homebrew, and the folders the Codex and Antigravity installers use.
  */
 function cliDirs(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[] {
   const p = platform === 'win32' ? path.win32 : path.posix
   const home = os.homedir()
   const extra =
     platform === 'win32'
-      ? [env['APPDATA'] ? p.join(env['APPDATA'], 'npm') : '', env['LOCALAPPDATA'] ? p.join(env['LOCALAPPDATA'], 'Programs', 'OpenAI', 'Codex', 'bin') : '', p.join(home, '.local', 'bin')]
-      : [p.join(home, '.local', 'bin'), p.join(home, '.npm-global', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
+      ? [env['APPDATA'] ? p.join(env['APPDATA'], 'npm') : '', env['LOCALAPPDATA'] ? p.join(env['LOCALAPPDATA'], 'Programs', 'OpenAI', 'Codex', 'bin') : '', env['LOCALAPPDATA'] ? p.join(env['LOCALAPPDATA'], 'agy', 'bin') : '', p.join(home, '.local', 'bin'), p.join(home, '.agy', 'bin')]
+      : [p.join(home, '.local', 'bin'), p.join(home, '.agy', 'bin'), p.join(home, '.npm-global', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
   const fromPath = (env['PATH'] ?? env['Path'] ?? '').split(platform === 'win32' ? ';' : ':')
   return [...new Set([...fromPath, ...extra].filter(Boolean))]
 }
 
 /**
- * The person's own Codex CLI or Gemini CLI: a full path in a fixed list of folders, never found
+ * The person's own Codex CLI or Antigravity CLI (`agy`): a full path in a fixed list of folders, never found
  * by a bare name. Folders inside the job-search folder (and relative PATH entries) are skipped,
- * so a file named codex.exe or gemini.cmd planted in a downloaded folder can't be the program run.
+ * so a file named codex.exe or agy.exe planted in a downloaded folder can't be the program run.
  */
 export function findCli(
   kind: CliKind,

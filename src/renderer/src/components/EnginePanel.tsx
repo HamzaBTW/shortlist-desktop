@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ENGINE_ONE_ENABLED, PROVIDER_META, PROVIDERS, type ProviderId } from '../../../shared/api-key'
 import type { EngineSet, EngineStatus } from '../../../shared/engine'
-import { CLAUDE_CODE_SETUP, CODEX_CLI_SETUP, GEMINI_CLI_SETUP } from '../../../shared/health'
+import { CLAUDE_CODE_SETUP, ANTIGRAVITY_CLI_SETUP, CODEX_CLI_SETUP } from '../../../shared/health'
 
 interface EnginePanelProps {
   engines: EngineSet | null
@@ -44,10 +44,10 @@ function ProgramHelp({ status }: { status: EngineStatus | null }) {
   )
 }
 
-const CLI_PAGES = { codex: CODEX_CLI_SETUP, gemini: GEMINI_CLI_SETUP } as const
+const CLI_PAGES = { codex: CODEX_CLI_SETUP, antigravity: ANTIGRAVITY_CLI_SETUP } as const
 
-/** Codex CLI and Gemini CLI: the person's own program, signed in with their own plan or Google account. */
-function CliCard({ id, status, active, onUse }: { id: 'codex' | 'gemini'; status: EngineStatus | null; active: boolean; onUse: () => void }) {
+/** Codex CLI and Antigravity CLI: the person's own program, signed in with their own plan or Google account. */
+function CliCard({ id, status, active, onUse }: { id: 'codex' | 'antigravity'; status: EngineStatus | null; active: boolean; onUse: () => void }) {
   const { t } = useTranslation()
   const state = status?.state ?? 'checking'
   const name = t(`engine.cli.${id}.name`)
@@ -370,7 +370,7 @@ export function EnginePanel({ engines, onRecheck, onUse }: EnginePanelProps) {
         <KeyCard status={engines?.apiKey ?? null} active={active === 'api-key'} onRecheck={onRecheck} onUse={() => onUse('api-key')} />
 
         <CliCard id="codex" status={engines?.codex ?? null} active={active === 'codex'} onUse={() => onUse('codex')} />
-        <CliCard id="gemini" status={engines?.gemini ?? null} active={active === 'gemini'} onUse={() => onUse('gemini')} />
+        <CliCard id="antigravity" status={engines?.antigravity ?? null} active={active === 'antigravity'} onUse={() => onUse('antigravity')} />
       </div>
     </section>
   )

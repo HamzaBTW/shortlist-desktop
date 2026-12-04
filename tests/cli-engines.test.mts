@@ -10,7 +10,7 @@ import { cleanSettings, DEFAULT_SETTINGS } from '../src/shared/ipc.ts'
 import { CodexRun, codexArgs, codexParser } from '../src/main/engine/codex-cli.ts'
 import { buildCliPrompt, type CliOptions, type Parsed } from '../src/main/engine/cli-run.ts'
 import { findCli, type CliBinary } from '../src/main/engine/find.ts'
-import { GeminiCliRun, geminiArgs, geminiParser, geminiSignedIn } from '../src/main/engine/gemini-cli.ts'
+import { AntigravityRun, antigravityArgs, antigravityInput, antigravityParser } from '../src/main/engine/antigravity-cli.ts'
 import { loginArgs } from '../src/main/engine/sign-in.ts'
 
 const MOCK = fileURLToPath(new URL('./fixtures/mock-cli.mjs', import.meta.url))
@@ -37,9 +37,12 @@ test('findCli: a program inside the job-search folder is never picked, nor is a 
   assert.equal(findCli('codex', ws, env, 'win32', (p) => p === planted), null)
   // Without a folder to keep out of, the PATH order wins (the detection of an installed program).
   assert.equal(findCli('codex', null, env, 'win32', (p) => p === planted)?.path, planted)
-  assert.equal(findCli('gemini', ws, env, 'win32', (p) => p === 'C:\\Users\\me\\AppData\\Roaming\\npm\\gemini.cmd')?.viaCmd, true)
-  assert.equal(findCli('gemini', '/home/me/jobs', { PATH: '/home/me/jobs/bin:/usr/bin' }, 'linux', (p) => p === '/home/me/jobs/bin/gemini'), null)
-  assert.equal(findCli('gemini', '/home/me/jobs', { PATH: '/home/me/jobs/bin:/usr/local/bin' }, 'linux', (p) => p === '/usr/local/bin/gemini')?.path, '/usr/local/bin/gemini')
+  // Antigravity: %LOCALAPPDATA%\\agy\\bin on Windows, ~/.local/bin and friends elsewhere; never inside the folder.
+  const agyEnv = { PATH: `${ws}\\bin`, LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }
+  assert.equal(findCli('agy', ws, agyEnv, 'win32', (p) => p === 'C:\\Users\\me\\AppData\\Local\\agy\\bin\\agy.exe')?.path, 'C:\\Users\\me\\AppData\\Local\\agy\\bin\\agy.exe')
+  assert.equal(findCli('agy', ws, agyEnv, 'win32', (p) => p === `${ws}\\bin\\agy.exe`), null)
+  assert.equal(findCli('agy', '/home/me/jobs', { PATH: '/home/me/jobs/bin:/usr/bin' }, 'linux', (p) => p === '/home/me/jobs/bin/agy'), null)
+  assert.equal(findCli('agy', '/home/me/jobs', { PATH: '/home/me/jobs/bin:/usr/local/bin' }, 'linux', (p) => p === '/usr/local/bin/agy')?.path, '/usr/local/bin/agy')
 })
 
 // ---- the flags ----
@@ -62,19 +65,22 @@ test('codex flags: its own sandbox, never a bypass, and the prompt is not on the
   assert.equal(codexArgs(opts, '--last'), null)
 })
 
-test('gemini flags: never yolo; edits only when "accept edits" is on; the prompt is on stdin', () => {
-  const on = geminiArgs(opts)!
-  assert.deepEqual(on, ['--output-format', 'stream-json', '--approval-mode', 'auto_edit', '-p', 'Proceed'])
-  assert.equal(geminiArgs({ ...opts, acceptEdits: false })![3], 'default')
-  const id = '01a23f9d-05ba-7e30-ae23-0c37fcf8ce59'
-  assert.deepEqual(geminiArgs(opts, id)!.slice(4, 6), ['--resume', id])
-  for (const a of [on, geminiArgs(opts, id)!, geminiArgs({ ...opts, acceptEdits: false })!]) {
-    assert.equal(a.some((x) => BYPASS.test(x)), false)
-    assert.equal(a.includes('--skip-trust'), false) // the folder is not marked trusted
-    assert.equal(a.every((x) => !/\s/.test(x)), true) // no spaces for cmd.exe to mangle
+test('antigravity flags: never skip-permissions; sandbox always; edits only when "accept edits" is on; the prompt is not here', () => {
+  const id = '88975f48-4174-49d2-b052-f47f37e7798b'
+  const on = antigravityArgs(opts)!
+  assert.deepEqual(on, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox', '--mode', 'accept-edits', '-p='])
+  const off = antigravityArgs({ ...opts, acceptEdits: false })!
+  assert.equal(off.includes('--mode'), false)
+  assert.deepEqual(antigravityArgs(opts, id)!.slice(-3), ['--conversation', id, '-p='])
+  for (const a of [on, off, antigravityArgs(opts, id)!]) {
+    assert.equal(a.some((x: string) => BYPASS.test(x)), false)
+    assert.equal(a.includes('--sandbox'), true)
+    assert.equal(a.every((x: string) => !/\s/.test(x)), true)
   }
-  assert.equal(geminiArgs(opts, 'latest'), null) // only a real session id
-  assert.equal(geminiArgs(opts, '5'), null)
+  assert.equal(antigravityArgs(opts, 'latest'), null) // only a real conversation id
+  assert.equal(antigravityArgs(opts, '--continue'), null)
+  // The prompt is one JSON line, quotes and newlines escaped.
+  assert.deepEqual(JSON.parse(antigravityInput('say "hi"\nthen stop')), { event: 'user', message: { content: 'say "hi"\nthen stop' } })
 })
 
 // ---- what each program says ----
@@ -114,40 +120,35 @@ test('codex errors: a passing error is not a failure, a failed turn is, and a st
   assert.deepEqual(cut.end(), [{ kind: 'error', message: 'stream disconnected' }])
 })
 
-test('gemini events -> session, one paragraph per stretch of text, tool, and a result (shapes read from gemini-cli 0.71.1)', () => {
-  const p = geminiParser()
+test('antigravity events -> session once, one paragraph per response step, tool, and a result (shapes seen on agy 1.5.23)', () => {
+  const id = '88975f48-4174-49d2-b052-f47f37e7798b'
+  const su = (u: Record<string, unknown>) => ({ event: 'step_update', step_update: { conversation_id: id, ...u } })
+  const p = antigravityParser()
   const got = feed(p, [
-    { type: 'init', session_id: '01a23f9d-05ba-7e30-ae23-0c37fcf8ce59', model: 'm' },
-    { type: 'message', role: 'user', content: 'ignored' },
-    { type: 'message', role: 'assistant', content: 'Let me ', delta: true },
-    { type: 'message', role: 'assistant', content: 'look.', delta: true },
-    { type: 'tool_use', tool_name: 'run_shell_command', tool_id: 't1', parameters: {} },
-    { type: 'tool_result', tool_id: 't1', status: 'success', output: 'x' },
-    { type: 'message', role: 'assistant', content: 'All done.', delta: true },
-    { type: 'result', status: 'success', stats: {} }
+    { event: 'init', conversation_id: id, init: { cwd: 'x', tools: [], permission_mode: 'request-review' } },
+    su({ step_index: 0, state: 'DONE', step_type: 'user_input' }),
+    su({ step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Let me ' }),
+    su({ step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: 'look.\n' }),
+    su({ step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { parameters: { CommandLine: 'ls' } } }),
+    su({ step_index: 2, state: 'ERROR', step_type: 'tool', tool_name: 'run_command' }),
+    su({ step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'All done.' }),
+    su({ step_index: 3, state: 'DONE', step_type: 'agent_response', text_delta: '\n' }),
+    { event: 'result', result: { conversation_id: id, status: 'SUCCESS', response: 'All done.\n', num_turns: 1 } }
   ])
   assert.deepEqual(got, [
-    { kind: 'session', id: '01a23f9d-05ba-7e30-ae23-0c37fcf8ce59' },
+    { kind: 'session', id },
     { kind: 'text', text: 'Let me look.' },
-    { kind: 'tool', tool: 'run_shell_command' },
+    { kind: 'tool', tool: 'run_command' },
     { kind: 'text', text: 'All done.' },
     { kind: 'done', result: 'All done.', isError: false }
   ])
-  const bad = geminiParser()
-  assert.deepEqual(feed(bad, [{ type: 'result', status: 'error', error: { type: 'x', message: 'quota exceeded' } }]), [{ kind: 'error', message: 'quota exceeded' }])
-  const cut = geminiParser()
-  feed(cut, [{ type: 'error', severity: 'error', message: 'model unavailable' }])
-  assert.deepEqual(cut.end(), [{ kind: 'error', message: 'model unavailable' }])
-})
-
-test('gemini: its sign-in question stops the run instead of waiting for a browser', () => {
-  assert.deepEqual(geminiParser().line('Opening authentication page in your browser. Do you want to continue? [Y/n]: '), [{ kind: 'signedOut' }])
-  assert.deepEqual(geminiParser().line('Ripgrep is not available.'), [])
-})
-
-test('gemini signed-in check looks only at whether the sign-in file exists', () => {
-  assert.equal(geminiSignedIn('/home/me', (p) => p.replace(/\\/g, '/') === '/home/me/.gemini/oauth_creds.json'), true)
-  assert.equal(geminiSignedIn('/home/me', () => false), false)
+  // A turn that was only denied a command or file change says so in plain words, as a failure.
+  const denied = feed(antigravityParser(), [{ event: 'result', result: { status: 'SUCCESS', response: '', denied_actions: [{ action: 'command' }] } }])
+  assert.equal(denied[0]!.kind, 'done')
+  assert.equal((denied[0] as { isError: boolean }).isError, true)
+  assert.deepEqual(feed(antigravityParser(), [{ event: 'result', result: { status: 'ERROR', error: 'quota exceeded' } }]), [{ kind: 'error', message: 'quota exceeded' }])
+  // A plain notice line (not JSON) is ignored.
+  assert.deepEqual(antigravityParser().line('jetski: no output produced'), [])
 })
 
 // ---- the prompt ----
@@ -179,7 +180,7 @@ test("prompt: the folder's own CLAUDE.md and command text are loaded unchanged; 
 
 const mockBin: CliBinary = { path: process.execPath, viaCmd: false, prefix: [MOCK] }
 
-function drive(Run: typeof CodexRun | typeof GeminiCliRun, w: string, over: Partial<ConstructorParameters<typeof CodexRun>[0]> = {}) {
+function drive(Run: typeof CodexRun | typeof AntigravityRun, w: string, over: Partial<ConstructorParameters<typeof CodexRun>[0]> = {}) {
   const events: RunEvent[] = []
   const run = new Run({ workspace: w, appName: 'Shortlist', options: opts, emit: (e) => events.push(e), find: () => mockBin, ...over })
   const until = async (pred: (e: RunEvent) => boolean): Promise<RunEvent> => {
@@ -271,56 +272,59 @@ test('CodexRun: cancel ends the program and says so; a failed turn, a missing pr
   assert.match(((await nocmd.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /can't run here/)
 })
 
-test('GeminiCliRun: events are normalised, resume uses the session id, and an unsigned CLI fails at once', async () => {
+test('AntigravityRun: the prompt is one JSON line on stdin, events are normalised, resume uses the conversation id', async () => {
   const w = workspace()
-  const d = drive(GeminiCliRun, w)
+  const d = drive(AntigravityRun, w)
   d.run.start('/apply x')
   const fin = (await d.until((e) => e.type === 'finished')) as Extract<RunEvent, { type: 'finished' }>
   assert.match(fin.result, /^got:/)
   assert.deepEqual(d.events.filter((e) => e.type === 'text').map((e) => (e as { text: string }).text)[0], 'Let me look.')
   const seen = d.seen()
-  assert.deepEqual(seen.argv.slice(0, 4), ['--output-format', 'stream-json', '--approval-mode', 'auto_edit'])
+  assert.deepEqual(seen.argv.slice(0, 4), ['--input-format', 'stream-json', '--output-format', 'stream-json'])
   assert.equal(seen.argv.some((a) => BYPASS.test(a)), false)
-  assert.equal(seen.argv.some((a) => a.includes('SECRET-RULES')), false)
-  assert.match(seen.stdin, /SECRET-RULES/)
+  assert.equal(seen.argv.some((a) => a.includes('SECRET-RULES')), false) // never on the command line
+  const sent = JSON.parse(seen.stdin.split('\n')[0]!) as { event: string; message: { content: string } }
+  assert.equal(sent.event, 'user')
+  assert.match(sent.message.content, /SECRET-RULES/)
+  assert.match(fin.sessionId ?? '', /^[0-9a-f-]{36}$/)
 
-  const again = drive(GeminiCliRun, w)
+  const again = drive(AntigravityRun, w)
   again.run.start('Yes', fin.sessionId!)
   await again.until((e) => e.type === 'finished')
-  assert.ok(again.seen().argv.includes('--resume') && again.seen().argv.includes(fin.sessionId!))
+  assert.ok(again.seen().argv.includes('--conversation') && again.seen().argv.includes(fin.sessionId!))
+  assert.equal((JSON.parse(again.seen().stdin.split('\n')[0]!) as { message: { content: string } }).message.content, 'Yes')
 
-  const off = drive(GeminiCliRun, w)
-  off.run.start('/apply SIGNIN')
-  assert.match(((await off.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /Gemini CLI is not signed in/)
-  const pid = off.seen().pid
-  for (let i = 0; i < 100 && alive(pid); i++) await new Promise((r) => setTimeout(r, 50))
-  assert.equal(alive(pid), false)
-
-  const err = drive(GeminiCliRun, w)
+  const err = drive(AntigravityRun, w)
   err.run.start('/apply FAIL')
   assert.equal(((await err.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, 'quota exceeded')
+
+  const none = drive(AntigravityRun, w, { find: () => null })
+  none.run.start('/apply x')
+  assert.match(((await none.until((e) => e.type === 'failed')) as Extract<RunEvent, { type: 'failed' }>).message, /Antigravity CLI was not found/)
 })
 
 // ---- settings and sign-in ----
 
 test('all four engines: settings accept them, the active one is picked, only a known program can be signed in to', () => {
-  assert.deepEqual([...RUN_ENGINES], ['claude-code', 'api-key', 'codex', 'gemini'])
+  assert.deepEqual([...RUN_ENGINES], ['claude-code', 'api-key', 'codex', 'antigravity'])
   for (const e of RUN_ENGINES) assert.equal(cleanSettings({ engine: e }).engine, e)
-  assert.equal(cleanSettings({ engine: 'codex-ish' }, { ...DEFAULT_SETTINGS, engine: 'gemini' }).engine, 'gemini') // junk keeps the old value
+  assert.equal(cleanSettings({ engine: 'codex-ish' }, { ...DEFAULT_SETTINGS, engine: 'antigravity' }).engine, 'antigravity') // junk keeps the old value
+  // An old saved "gemini" engine (the Gemini CLI engine was replaced) is ignored, not trusted.
+  assert.equal(cleanSettings({ engine: 'gemini' }).engine, DEFAULT_SETTINGS.engine)
   assert.equal(cleanSettings({ engine: 42 }).engine, DEFAULT_SETTINGS.engine)
   const set: EngineSet = {
     active: 'codex',
     claudeCode: { engine: 'claude-code', state: 'ready' },
     apiKey: { engine: 'api-key', state: 'noKey' },
     codex: { engine: 'codex', state: 'signedOut' },
-    gemini: { engine: 'gemini', state: 'outdated' }
+    antigravity: { engine: 'antigravity', state: 'outdated' }
   }
   assert.equal(activeEngine(set).engine, 'codex')
-  assert.equal(activeEngine({ ...set, active: 'gemini' }).state, 'outdated')
+  assert.equal(activeEngine({ ...set, active: 'antigravity' }).state, 'outdated')
   assert.equal(activeEngine({ ...set, active: 'api-key' }).state, 'noKey')
   assert.equal(activeEngine({ ...set, active: 'claude-code' }).state, 'ready')
-  for (const ok of ['claude-code', 'codex', 'gemini']) assert.equal(isSignInEngine(ok), true)
+  for (const ok of ['claude-code', 'codex', 'antigravity']) assert.equal(isSignInEngine(ok), true)
   for (const bad of ['api-key', 'powershell', '', 'codex --yolo', null, 7, undefined]) assert.equal(isSignInEngine(bad), false)
-  assert.deepEqual([loginArgs('claude-code'), loginArgs('codex'), loginArgs('gemini')], [['auth', 'login'], ['login'], []])
+  assert.deepEqual([loginArgs('claude-code'), loginArgs('codex'), loginArgs('antigravity')], [['auth', 'login'], ['login'], []])
   assert.equal(effectiveEngine('codex'), 'codex')
 })

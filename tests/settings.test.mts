@@ -55,7 +55,7 @@ test('the engine is one of the four run engines; anything else keeps the current
   assert.equal(DEFAULT_SETTINGS.engine, 'claude-code')
   assert.equal(cleanSettings({ engine: 'api-key' }).engine, 'api-key')
   assert.equal(cleanSettings({ engine: 'codex' }).engine, 'codex')
-  assert.equal(cleanSettings({ engine: 'gemini' }).engine, 'gemini')
+  assert.equal(cleanSettings({ engine: 'antigravity' }).engine, 'antigravity')
   assert.equal(cleanSettings({ engine: 'codex --yolo' }).engine, 'claude-code')
   assert.equal(cleanSettings({ engine: 'bypass' }, { ...DEFAULT_SETTINGS, engine: 'api-key' }).engine, 'api-key')
 })

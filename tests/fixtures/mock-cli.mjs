@@ -1,4 +1,4 @@
-// A stand-in for the codex and gemini programs, for tests only. It records what it was given
+// A stand-in for the codex and agy programs, for tests only. It records what it was given
 // (arguments, a few environment facts, the prompt's size) in mock-cli-seen.json in its folder.
 import { randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
@@ -10,22 +10,29 @@ process.stdin.on('data', (d) => (stdin += d))
 process.stdin.on('end', () => {
   writeFileSync('mock-cli-seen.json', JSON.stringify({ argv, stdin, pid: process.pid, openaiKey: process.env.OPENAI_API_KEY ?? null, geminiKey: process.env.GEMINI_API_KEY ?? null }))
   const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`)
-  const isGemini = argv.includes('--output-format')
   const uuid = argv.find((a) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a)) ?? randomUUID()
-  if (isGemini) {
-    if (stdin.includes('SIGNIN')) {
-      process.stdout.write('Opening authentication page in your browser. Do you want to continue? [Y/n]: \n')
-      return void setInterval(() => {}, 1000)
+  if (argv.includes('--input-format')) {
+    // Antigravity CLI (agy): one NDJSON user message on stdin, step_update events out.
+    let text = ''
+    try {
+      text = JSON.parse(stdin.split('\n')[0]).message.content
+    } catch {
+      return out({ event: 'result', result: { conversation_id: uuid, status: 'ERROR', error: 'failed to decode stream input' } })
     }
-    out({ type: 'init', session_id: uuid, model: 'mock' })
-    if (stdin.includes('HANG')) return void setInterval(() => {}, 1000)
-    out({ type: 'message', role: 'assistant', content: 'Let me ', delta: true })
-    out({ type: 'message', role: 'assistant', content: 'look.', delta: true })
-    out({ type: 'tool_use', tool_name: 'run_shell_command', tool_id: 't1', parameters: {} })
-    out({ type: 'tool_result', tool_id: 't1', status: 'success', output: 'x' })
-    out({ type: 'message', role: 'assistant', content: `got:${stdin.slice(0, 20).replace(/\n/g, ' ')}`, delta: true })
-    if (stdin.includes('FAIL')) return out({ type: 'result', status: 'error', error: { type: 'Error', message: 'quota exceeded' } })
-    return out({ type: 'result', status: 'success', stats: {} })
+    const step = (u) => out({ event: 'step_update', step_update: { conversation_id: uuid, ...u } })
+    out({ event: 'init', conversation_id: uuid, init: { cwd: process.cwd() } })
+    if (text.includes('HANG')) return void setInterval(() => {}, 1000)
+    step({ step_index: 0, state: 'DONE', step_type: 'user_input' })
+    step({ step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Let me ' })
+    step({ step_index: 1, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'look.' })
+    step({ step_index: 1, state: 'DONE', step_type: 'agent_response', text_delta: '\n' })
+    step({ step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'view_file' })
+    step({ step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'view_file' })
+    if (text.includes('FAIL')) return out({ event: 'result', result: { conversation_id: uuid, status: 'ERROR', response: '', error: 'quota exceeded' } })
+    if (text.includes('DENIED')) return out({ event: 'result', result: { conversation_id: uuid, status: 'SUCCESS', response: '', denied_actions: [{ action: 'command' }] } })
+    const reply = `got:${text.slice(0, 20).replace(/\n/g, ' ')}`
+    step({ step_index: 3, state: 'DONE', step_type: 'agent_response', text_delta: reply })
+    return out({ event: 'result', result: { conversation_id: uuid, status: 'SUCCESS', response: reply + '\n' } })
   }
   out({ type: 'thread.started', thread_id: uuid })
   if (stdin.includes('HANG')) return void setInterval(() => {}, 1000)

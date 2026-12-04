@@ -6,7 +6,7 @@ import { isSetupInput, NO_INPUT_COMMANDS, ONLY_NO_INPUT, RUNNABLE_COMMANDS, type
 import { Channels, type RunStartResult } from '../shared/ipc'
 import { ClaudeCodeRun } from './engine/claude-code'
 import { CodexRun } from './engine/codex-cli'
-import { GeminiCliRun } from './engine/gemini-cli'
+import { AntigravityRun } from './engine/antigravity-cli'
 import { newDocs, snapshotDocs } from './doc-files'
 import { isScrapeInput } from '../shared/slots'
 import { isPageReport } from '../shared/links'
@@ -101,10 +101,10 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
         save: (id, cmd, data) => void store.saveApiSession(ws.path, id, cmd, data)
       }
     })
-  } else if (engine === 'codex' || engine === 'gemini') {
+  } else if (engine === 'codex' || engine === 'antigravity') {
     // Their own sandbox and approval rules apply; this app's cards can't reach them.
     const deps = { workspace: ws.path, appName: APP_NAME, options: { acceptEdits, allowWeb, command }, emit: emitTo(target, command, drafted, false) }
-    run = engine === 'codex' ? new CodexRun(deps) : new GeminiCliRun(deps)
+    run = engine === 'codex' ? new CodexRun(deps) : new AntigravityRun(deps)
   } else {
     run = new ClaudeCodeRun(
       ws.path,

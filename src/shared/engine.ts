@@ -2,7 +2,7 @@
 // the screens never talk to a specific CLI (design system: Engine interface).
 import type { KeyInfo } from './api-key'
 
-export type EngineId = 'claude-code' | 'api-key' | 'codex' | 'gemini'
+export type EngineId = 'claude-code' | 'api-key' | 'codex' | 'antigravity'
 
 export type EngineState =
   | 'checking'
@@ -29,13 +29,13 @@ export interface EngineSet {
   claudeCode: EngineStatus
   apiKey: EngineStatus
   codex: EngineStatus
-  gemini: EngineStatus
+  antigravity: EngineStatus
 }
 
-export const RUN_ENGINES = ['claude-code', 'api-key', 'codex', 'gemini'] as const
+export const RUN_ENGINES = ['claude-code', 'api-key', 'codex', 'antigravity'] as const
 
 /** The programs that sign in through their own login (the API-key engine has no program). */
-export const SIGN_IN_ENGINES = ['claude-code', 'codex', 'gemini'] as const
+export const SIGN_IN_ENGINES = ['claude-code', 'codex', 'antigravity'] as const
 export type SignInEngine = (typeof SIGN_IN_ENGINES)[number]
 
 export function isSignInEngine(v: unknown): v is SignInEngine {
@@ -49,8 +49,8 @@ export function activeEngine(set: EngineSet): EngineStatus {
       return set.apiKey
     case 'codex':
       return set.codex
-    case 'gemini':
-      return set.gemini
+    case 'antigravity':
+      return set.antigravity
     default:
       return set.claudeCode
   }

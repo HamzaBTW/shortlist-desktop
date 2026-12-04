@@ -32,10 +32,10 @@ test('the active engine follows the setting', () => {
     claudeCode: { engine: 'claude-code', state: 'signedOut' },
     apiKey: { engine: 'api-key', state: 'ready', key: { ...NO_KEY, saved: true, last4: 'abcd' } },
     codex: { engine: 'codex', state: 'notFound' },
-    gemini: { engine: 'gemini', state: 'ready' }
+    antigravity: { engine: 'antigravity', state: 'ready' }
   }
   assert.equal(activeEngine(set).engine, 'api-key')
   assert.equal(activeEngine({ ...set, active: 'claude-code' }).state, 'signedOut')
   assert.equal(activeEngine({ ...set, active: 'codex' }).state, 'notFound')
-  assert.equal(activeEngine({ ...set, active: 'gemini' }).state, 'ready')
+  assert.equal(activeEngine({ ...set, active: 'antigravity' }).state, 'ready')
 })

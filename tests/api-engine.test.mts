@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { checkBaseUrl, isKeyFor, isPrivateHost, originFor } from '../src/shared/api-key.ts'
 import type { RunEvent } from '../src/shared/engine.ts'
-import { ApiKeyRun, expandCommand, MAX_STEPS, type SessionStore } from '../src/main/engine/api-runner.ts'
+import { ApiKeyRun, expandCommand, findCommandText, MAX_STEPS, type SessionStore } from '../src/main/engine/api-runner.ts'
 import { judgeBuiltin, readShellAllowList, shellAllowed } from '../src/main/engine/policy.ts'
 import { listModels } from '../src/main/engine/provider-check.ts'
 import { geminiAdapter } from '../src/main/engine/providers/gemini.ts'
@@ -559,3 +559,27 @@ test('store: conversations are kept per folder, replaced in place, and pruned to
 })
 
 test.after(() => rmSync(scratch, { recursive: true, force: true }))
+
+test('commands are found by folder name or by the skill declared name, and only inside .claude', () => {
+  const w = workspace()
+  // The fork and upstream keep /scrape in a differently named folder: .claude/skills/job-scraper/SKILL.md (name: scrape).
+  mkdirSync(path.join(w, '.claude', 'skills', 'job-scraper'), { recursive: true })
+  writeFileSync(path.join(w, '.claude', 'skills', 'job-scraper', 'SKILL.md'), ['---', 'name: scrape', 'description: finds jobs', '---', 'Find jobs. $ARGUMENTS'].join('\n'))
+  mkdirSync(path.join(w, '.claude', 'skills', 'job-application-assistant'), { recursive: true })
+  writeFileSync(path.join(w, '.claude', 'skills', 'job-application-assistant', 'SKILL.md'), ['---', 'name: job-application-assistant', '---', 'Helper.'].join('\n'))
+  const x = expandCommand('/scrape --slots linkedin=5', w)
+  assert.equal(x.found, true)
+  assert.equal(x.command, 'scrape')
+  assert.equal(x.text, 'Find jobs. --slots linkedin=5')
+  // All seven runnable commands resolve whichever of the three layouts holds them.
+  for (const c of ['apply', 'outcome', 'rank', 'setup', 'expand']) writeFileSync(path.join(w, '.claude', 'commands', `${c}.md`), `${c} text`)
+  mkdirSync(path.join(w, '.claude', 'skills', 'upskill'), { recursive: true })
+  writeFileSync(path.join(w, '.claude', 'skills', 'upskill', 'SKILL.md'), 'upskill text')
+  for (const c of ['apply', 'outcome', 'scrape', 'rank', 'setup', 'expand', 'upskill']) assert.equal(expandCommand(`/${c}`, w).found, true, c)
+  // A skill that only mentions the name in its body, or declares another, is not it.
+  const w2 = workspace()
+  mkdirSync(path.join(w2, '.claude', 'skills', 'other'), { recursive: true })
+  writeFileSync(path.join(w2, '.claude', 'skills', 'other', 'SKILL.md'), ['---', 'name: scraper-extra', '---', 'name: scrape'].join('\n'))
+  assert.equal(expandCommand('/scrape', w2).found, false)
+  assert.equal(findCommandText(w2, 'scrape'), '')
+})

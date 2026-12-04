@@ -7,8 +7,8 @@ import { findCli, findClaude } from './find.ts'
 // The program is found by its full path (never from the screens, never inside the job-search
 // folder) and the arguments are fixed.
 
-/** `claude auth login`, `codex login`. Gemini CLI has no login command: its first start asks, so it is started plain. */
-const LOGIN_ARGS: Record<SignInEngine, string[]> = { 'claude-code': ['auth', 'login'], codex: ['login'], gemini: [] }
+/** `claude auth login`, `codex login`. Antigravity CLI (`agy`) has no login command: its first start asks, so it is started plain. */
+const LOGIN_ARGS: Record<SignInEngine, string[]> = { 'claude-code': ['auth', 'login'], codex: ['login'], antigravity: [] }
 
 export function loginArgs(engine: SignInEngine): string[] {
   return [...LOGIN_ARGS[engine]]
@@ -16,7 +16,7 @@ export function loginArgs(engine: SignInEngine): string[] {
 
 function programFor(engine: SignInEngine, workspace: string | null): string | null {
   if (engine === 'claude-code') return findClaude()?.path ?? null
-  return findCli(engine, workspace)?.path ?? null
+  return findCli(engine === 'antigravity' ? 'agy' : engine, workspace)?.path ?? null
 }
 
 export function openSignIn(engine: SignInEngine, workspace: string | null): boolean {

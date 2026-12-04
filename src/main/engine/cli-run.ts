@@ -9,7 +9,7 @@ import type { CliBinary } from './find.ts'
 import { killTree } from './proc.ts'
 import type { RunHandle } from './run-handle.ts'
 
-// The shared part of the Codex CLI and Gemini CLI engines: the person's own installed program is
+// The shared part of the Codex CLI and Antigravity CLI engines: the person's own installed program is
 // run in the job-search folder, one turn per process, with the prompt on stdin (never on the
 // command line). Each CLI only supplies its own flags and its own way of reporting events.
 //
@@ -42,7 +42,7 @@ export interface CliOptions {
 }
 
 export interface CliAdapter {
-  /** "Codex CLI" / "Gemini CLI", for messages. */
+  /** "Codex CLI" / "Antigravity CLI", for messages. */
   label: string
   find(workspace: string): CliBinary | null
   /** The fixed flags (never the person's text). null when the session id is not one the CLI could have given. */
@@ -50,6 +50,8 @@ export interface CliAdapter {
   /** The environment the program gets: the person's own minus anything that looks like a credential. */
   env(): NodeJS.ProcessEnv
   parser(): LineParser
+  /** How the prompt is written to stdin; plain text unless the program wants something else. */
+  stdin?(text: string): string
 }
 
 export interface CliRunDeps {
@@ -153,7 +155,7 @@ export class CliRun implements RunHandle {
     })
 
     // The person's text goes in through stdin only.
-    child.stdin!.end(`${built.text}\n`)
+    child.stdin!.end(`${a.stdin ? a.stdin(built.text) : built.text}\n`)
   }
 
   /** These programs have no approval cards of their own to answer. */
