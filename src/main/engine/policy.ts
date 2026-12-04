@@ -1,10 +1,12 @@
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { resolveSafe } from './fs-safe.ts'
 
 // Rules the app applies on top of the workspace's own .claude/settings.json.
 // The CLI only asks us about actions those settings don't already allow.
 // Some actions are refused outright; everything else goes to the person.
 
-export type Verdict = { decision: 'deny'; reason: string } | { decision: 'ask' } | { decision: 'allow' }
+export type Verdict = { decision: 'deny'; reason: string } | { decision: 'ask'; protectedPath?: boolean } | { decision: 'allow' }
 
 export interface PolicyOptions {
   /** Let WebFetch / WebSearch go ahead without a card. */
@@ -77,8 +79,9 @@ function judgeIndeed(name: string, command: string | undefined): Verdict {
 
 export function judge(tool: string, input: Record<string, unknown>, workspace: string, opts: PolicyOptions = {}): Verdict {
   const verdict = judgeOne(tool, input, workspace, opts)
-  // Auto-approve only turns a question into a yes. A refusal stays a refusal.
-  return opts.autoApprove && verdict.decision === 'ask' ? { decision: 'allow' } : verdict
+  // Auto-approve only turns a question into a yes. A refusal stays a refusal, and so does the
+  // question about the framework's own code (.claude/, tools/).
+  return opts.autoApprove && verdict.decision === 'ask' && !verdict.protectedPath ? { decision: 'allow' } : verdict
 }
 
 function judgeOne(tool: string, input: Record<string, unknown>, workspace: string, opts: PolicyOptions): Verdict {
@@ -103,4 +106,64 @@ function judgeOne(tool: string, input: Record<string, unknown>, workspace: strin
     }
   }
   return { decision: 'ask' }
+}
+
+// ---- The built-in engine ("API key"): its own tools are judged here, nothing is handed to a CLI. ----
+
+export interface BuiltinOptions extends PolicyOptions {
+  /** File changes inside the folder go ahead (the "accept edits" default). */
+  acceptEdits: boolean
+  /** Shell commands the folder's own .claude/settings.json allows (see readShellAllowList). */
+  shellAllow?: string[]
+}
+
+const READ_TOOLS = new Set(['Read', 'Glob', 'Grep'])
+const CHAINING = /[;|&`$<>()\n\r]/
+
+
+/** `Bash(python tools/x.py:*)` style entries of the folder's permissions.allow, as plain prefixes. */
+export function readShellAllowList(workspace: string): string[] {
+  try {
+    const raw = JSON.parse(readFileSync(path.join(workspace, '.claude', 'settings.json'), 'utf8')) as { permissions?: { allow?: unknown } }
+    const allow = Array.isArray(raw.permissions?.allow) ? raw.permissions!.allow : []
+    return allow.filter((a): a is string => typeof a === 'string').flatMap((a) => {
+      const m = /^(?:Bash|PowerShell)\((.+)\)$/.exec(a)
+      return m ? [m[1]!.replace(/(?::\*|\s\*)$/, '')] : []
+    })
+  } catch {
+    return []
+  }
+}
+
+/** Allowed only when the command starts with an allowed entry and chains nothing after it. */
+export function shellAllowed(command: string, allow: string[]): boolean {
+  if (!command || CHAINING.test(command)) return false
+  return allow.some((entry) => entry.length > 0 && (command === entry || command.startsWith(`${entry} `)))
+}
+
+export function judgeBuiltin(tool: string, input: Record<string, unknown>, workspace: string, opts: BuiltinOptions): Verdict {
+  const verdict = judgeBuiltinOne(tool, input, workspace, opts)
+  return opts.autoApprove && verdict.decision === 'ask' && !verdict.protectedPath ? { decision: 'allow' } : verdict
+}
+
+function judgeBuiltinOne(tool: string, input: Record<string, unknown>, workspace: string, opts: BuiltinOptions): Verdict {
+  if (READ_TOOLS.has(tool)) {
+    const target = tool === 'Read' ? input['file_path'] : tool === 'Grep' ? (input['path'] === undefined ? '.' : input['path']) : '.'
+    return resolveSafe(workspace, target).ok ? { decision: 'allow' } : { decision: 'deny', reason: 'outsideFolder' }
+  }
+  if (tool === 'Write' || tool === 'Edit') {
+    const r = resolveSafe(workspace, input['file_path'])
+    if (!r.ok) return { decision: 'deny', reason: 'outsideFolder' }
+    // The framework's own code and commands always ask, even with "accept edits" on.
+    if (r.protectedPath) return { decision: 'ask', protectedPath: true }
+    return opts.acceptEdits ? { decision: 'allow' } : { decision: 'ask' }
+  }
+  if (tool === 'WebFetch') return opts.allowWeb ? { decision: 'allow' } : { decision: 'ask' }
+  if (SHELL_TOOLS.has(tool)) {
+    const command = typeof input['command'] === 'string' ? input['command'] : ''
+    for (const rule of SHELL_RULES) if (rule.pattern.test(command)) return { decision: 'deny', reason: rule.reason }
+    return shellAllowed(command, opts.shellAllow ?? []) ? { decision: 'allow' } : { decision: 'ask' }
+  }
+  // Anything unknown is never run.
+  return { decision: 'deny', reason: 'unknownTool' }
 }

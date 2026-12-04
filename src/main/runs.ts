@@ -1,6 +1,7 @@
 import { app, type WebContents } from 'electron'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { APP_NAME } from '../shared/app-info'
 import { isSetupInput, NO_INPUT_COMMANDS, ONLY_NO_INPUT, RUNNABLE_COMMANDS, type RunnableCommand, type ContinueRun, type RunEvent, type StartRun } from '../shared/engine'
 import { Channels, type RunStartResult } from '../shared/ipc'
 import { ClaudeCodeRun } from './engine/claude-code'
@@ -9,7 +10,13 @@ import { isScrapeInput } from '../shared/slots'
 import { isPageReport } from '../shared/links'
 import { SessionCommands } from './session-commands'
 import { loadSettings } from './settings'
-import { readKey, recordSpend } from './engine/api-key'
+import { readForRun, recordSpend, runOrigin } from './engine/api-key'
+import { ApiKeyRun } from './engine/api-runner'
+import { lockedFetch } from './engine/net'
+import { readShellAllowList } from './engine/policy'
+import { makeAdapter } from './engine/providers'
+import type { RunHandle } from './engine/run-handle'
+import { appStore } from './app-store'
 import { ENGINE_ONE_ENABLED } from '../shared/api-key'
 import { currentWorkspace } from './workspace'
 
@@ -28,7 +35,7 @@ function runSettingsFile(): string {
 }
 
 const MAX_INPUT = 60_000
-let current: ClaudeCodeRun | null = null
+let current: RunHandle | null = null
 const sessions = new SessionCommands()
 
 function emitTo(target: WebContents, command: string | undefined, drafted: () => string[], onKey: boolean): (event: RunEvent) => void {
@@ -50,10 +57,11 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
   const ws = currentWorkspace()
   if (!ws?.ok) return { ok: false, reason: 'noWorkspace' }
   const s = loadSettings()
-  // The API-key engine: decrypted here, right before the run, and handed only to the process.
+  // The API-key engine: the key is decrypted here, right before the run, and handed only to the
+  // adapter that talks to the provider (never to a command the AI runs, never to the screens).
   const onKey = !ENGINE_ONE_ENABLED || s.engine === 'api-key'
-  const apiKey = onKey ? readKey() : null
-  if (onKey && !apiKey) return { ok: false, reason: 'noKey' }
+  const keyRun = onKey ? readForRun() : null
+  if (onKey && !keyRun) return { ok: false, reason: 'noKey' }
   let before = new Map<string, number>()
   try {
     before = snapshotDocs(ws.path)
@@ -67,19 +75,34 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
       return []
     }
   }
-  const run = new ClaudeCodeRun(
-    ws.path,
-    {
-      // Auto-approve implies the two "go ahead" settings; the app's hard refusals stay in judge().
-      acceptEdits: s.autoApprove || !s.askEveryChange,
-      allowWeb: s.autoApprove || !s.askWeb,
-      autoApprove: s.autoApprove,
-      command,
-      settingsFile: runSettingsFile(),
-      ...(apiKey ? { apiKey } : {})
-    },
-    emitTo(target, command, drafted, onKey)
-  )
+  // Auto-approve implies the two "go ahead" settings; the app's hard refusals stay in the policy.
+  const acceptEdits = s.autoApprove || !s.askEveryChange
+  const allowWeb = s.autoApprove || !s.askWeb
+  let run: RunHandle
+  if (keyRun) {
+    const origin = runOrigin(keyRun)
+    const adapter = origin ? makeAdapter(keyRun.provider, keyRun.key, keyRun.baseUrl, lockedFetch(origin)) : null
+    if (!adapter) return { ok: false, reason: 'noKey' }
+    const store = appStore()
+    run = new ApiKeyRun({
+      workspace: ws.path,
+      appName: APP_NAME,
+      adapter,
+      model: keyRun.model,
+      options: { acceptEdits, allowWeb, autoApprove: s.autoApprove, command, shellAllow: readShellAllowList(ws.path) },
+      emit: emitTo(target, command, drafted, true),
+      sessions: {
+        load: (id) => store.loadApiSession(ws.path, id),
+        save: (id, cmd, data) => void store.saveApiSession(ws.path, id, cmd, data)
+      }
+    })
+  } else {
+    run = new ClaudeCodeRun(
+      ws.path,
+      { acceptEdits, allowWeb, autoApprove: s.autoApprove, command, settingsFile: runSettingsFile() },
+      emitTo(target, command, drafted, false)
+    )
+  }
   current = run
   run.start(prompt, resume)
   return { ok: true, runId: run.runId }

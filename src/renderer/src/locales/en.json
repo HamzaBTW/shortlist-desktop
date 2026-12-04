@@ -127,25 +127,56 @@
       "privacy": "Uses the Claude Code already signed in on this computer. Your files are sent only as a task needs them, under your own Claude plan."
     },
     "key": {
-      "name": "Anthropic API key",
-      "privacy": "Runs your commands on the Claude Code installed on this computer, billed to your own Anthropic API key instead of a Claude plan. Signing in to Claude Code isn't needed.",
+      "name": "API key",
+      "privacy": "Runs your commands inside Shortlist, billed to your own key at the provider you pick (Anthropic, OpenAI, Gemini, OpenRouter or your own OpenAI-compatible address). Needs no other program and no sign-in.",
       "label": "Your API key",
       "save": "Check and save",
       "checking": "Checking the key…",
       "getOne": "Get a key",
-      "how": "The key is checked with Anthropic first (this costs nothing), then stored encrypted on this computer. Shortlist never shows it again.",
+      "how": {
+        "anthropic": "The key is checked with Anthropic first (this costs nothing), then stored encrypted on this computer. Shortlist never shows it again.",
+        "openai": "The key is checked with OpenAI first (this costs nothing), then stored encrypted on this computer. Shortlist never shows it again.",
+        "gemini": "The key is checked with Google first (this costs nothing), then stored encrypted on this computer. Shortlist never shows it again.",
+        "openrouter": "The key is checked with OpenRouter first (this costs nothing), then stored encrypted on this computer. Shortlist never shows it again.",
+        "custom": "Use https:// for a server on the internet, or http://localhost for one on this computer (Ollama, LM Studio). The server is asked for its model list first; a key is stored encrypted if you give one."
+      },
       "saved": "Key ending …{{last4}} is saved",
       "spent": "Spent since you added this key ({{date}}): about {{amount}}",
       "remove": "Remove key",
-      "billing": "Billed to your Anthropic account for each command you run. With a key, claude.ai connectors such as Indeed are switched off, so Find new jobs uses the other sources.",
+      "billing": "Billed by the provider you chose for each command you run. Native web search is used only with Anthropic and only when web reads don't ask; other providers read pages one at a time. claude.ai connectors such as Indeed aren't available on this engine, so Find new jobs uses the other sources. Commands that hand work to helper agents are done in one go instead.",
       "weakStorage": "This computer has no keyring to keep the key encrypted, so Shortlist won't save it. Set up a keyring (for example GNOME Keyring or KWallet), then try again.",
       "problem": {
-        "format": "That doesn't look like an Anthropic API key. Keys start with sk-ant-.",
-        "invalid": "Anthropic didn't accept this key. Check it was copied in full and is still active.",
-        "offline": "Couldn't reach Anthropic to check the key. Check your internet connection and try again.",
+        "format": "That doesn't look like a key for this provider.",
+        "invalid": "The provider didn't accept this key. Check it was copied in full and is still active.",
+        "offline": "Couldn't reach the provider to check the key. Check your internet connection and try again.",
         "storage": "This computer can't keep the key encrypted, so it wasn't saved.",
-        "failed": "The key couldn't be checked right now. Try again in a moment."
-      }
+        "failed": "The key couldn't be checked right now. Try again in a moment.",
+        "baseUrl": "That server address isn't allowed. Use https://…, or http://localhost / http://127.0.0.1 for a server on this computer, with no user name or password.",
+        "model": "That model id isn't valid.",
+        "models": {
+          "noKey": "Save a key for this provider first.",
+          "offline": "Couldn't reach the provider to load the model list.",
+          "failed": "The model list couldn't be loaded. You can still type a model id."
+        }
+      },
+      "provider": "Provider",
+      "providers": {
+        "anthropic": "Anthropic",
+        "openai": "OpenAI",
+        "gemini": "Google Gemini",
+        "openrouter": "OpenRouter",
+        "custom": "Custom (OpenAI-compatible)"
+      },
+      "savedMark": "saved",
+      "savedNoKey": "Saved without a key (local server)",
+      "model": "Model",
+      "modelPlaceholder": "Type or pick a model id",
+      "needsModel": "Pick a model before using this provider.",
+      "loadModels": "Load model list",
+      "replace": "Replace the key",
+      "baseUrl": "Server address",
+      "optionalLocal": "optional on this computer",
+      "savedUrl": "Server: {{url}}"
     },
     "codex": {
       "name": "Codex",

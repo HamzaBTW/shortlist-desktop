@@ -8,6 +8,7 @@ import type { EngineSet, EngineStatus, PermissionAsk, Question, RunEvent } from 
 import { apiKeyEnv, childEnv } from './env'
 import { findClaude, parseVersion, versionAtLeast, type ClaudeBinary } from './find'
 import { indeedTool, judge } from './policy'
+import type { RunHandle } from './run-handle'
 
 // Engine 1, "Your Claude Code": the person's own installed and signed-in CLI,
 // run in the background. The app never reads, stores or handles the login.
@@ -54,8 +55,9 @@ async function probeProgram(): Promise<{ bin: ClaudeBinary | null; status: Engin
  */
 export async function detectAll(active: EngineSet['active'], key: KeyInfo): Promise<EngineSet> {
   const { bin, status } = await probeProgram()
-  const apiKey: EngineStatus = { ...status, engine: 'api-key', key }
-  if (status.state === 'ready' && !key.saved) apiKey.state = 'noKey'
+  // The API-key engine is built in: it needs no program, only a provider that is set up.
+  const configured = key.providers?.find((p) => p.provider === key.provider)?.ready === true
+  const apiKey: EngineStatus = { engine: 'api-key', state: configured ? 'ready' : 'noKey', key }
   const claudeCode = bin && status.state === 'ready' ? await signedIn(bin, status) : status
   return { active, claudeCode, apiKey }
 }
@@ -143,7 +145,7 @@ function describe(tool: string, input: Record<string, unknown>, workspace: strin
  * One turn of a command: start (or continue) a session, stream what happens,
  * pass permission questions to the person, stop at the command's own pause.
  */
-export class ClaudeCodeRun {
+export class ClaudeCodeRun implements RunHandle {
   readonly runId = randomUUID()
   private child: ChildProcessWithoutNullStreams | null = null
   private pending = new Map<string, PendingAsk>()

@@ -8,7 +8,7 @@ import type { UpdateStatus } from './updates'
 import type { CardSummary } from './profile'
 import type { OutcomeStages, SkillReport } from './reports'
 import type { ToolCheck } from './health'
-import type { KeyInfo, SaveKeyResult } from './api-key'
+import type { KeyInfo, ModelsResult, ProviderId, SaveKeyRequest, SaveKeyResult } from './api-key'
 import { RUN_ENGINES, type ContinueRun, type EngineSet, type RunEvent, type StartRun } from './engine.ts'
 import type { Pick, SearchData } from './search'
 import { cleanSlots, DEFAULT_SLOTS, type Slots } from './slots.ts'
@@ -107,6 +107,8 @@ export const Channels = {
   engineSignIn: 'engine:signIn',
   apiKeySave: 'apiKey:save',
   apiKeyRemove: 'apiKey:remove',
+  apiKeyUse: 'apiKey:use',
+  apiKeyModels: 'apiKey:models',
   healthCheck: 'health:check',
   runStart: 'run:start',
   runContinue: 'run:continue',
@@ -180,9 +182,13 @@ export interface ShortlistApi {
    * Checks an Anthropic API key (free model-list request) and saves it encrypted. The key goes
    * one way only: it is never sent back to the screens, only its last 4 characters.
    */
-  saveApiKey(key: string): Promise<SaveKeyResult>
-  /** Deletes the saved key (and its spending total). */
-  removeApiKey(): Promise<KeyInfo>
+  saveApiKey(request: SaveKeyRequest): Promise<SaveKeyResult>
+  /** Deletes one provider's saved key (and its spending total). */
+  removeApiKey(provider: ProviderId): Promise<KeyInfo>
+  /** Makes a saved provider the one that runs commands, optionally with another model. */
+  useApiKeyProvider(provider: ProviderId, model?: string): Promise<KeyInfo>
+  /** The provider's live model list (uses its saved key; the key stays in the main process). */
+  listApiKeyModels(provider: ProviderId): Promise<ModelsResult>
   /** Opens Claude Code's own sign-in in a terminal window. */
   signInEngine(): Promise<boolean>
   /** Checks the free tools the commands use (Python, Bun, Git, LaTeX, pypdf, Poppler). Never installs. */

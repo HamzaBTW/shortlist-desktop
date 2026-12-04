@@ -8,7 +8,7 @@ import { isAppUrl } from './security'
 import { loadSettings, saveSettings } from './settings'
 import { chooseEmptyFolder, chooseWorkspace, currentWorkspace, openWorkspace, setupNewFolder } from './workspace'
 import { detectAll, openSignIn } from './engine/claude-code'
-import { keyInfo, removeKey, saveKey } from './engine/api-key'
+import { keyInfo, modelsFor, removeKey, saveKey, useProvider } from './engine/api-key'
 import { ENGINE_ONE_ENABLED } from '../shared/api-key'
 import { checkComputer, defaultDeps } from './health'
 import { dismissUpdate, updateStatus } from './updates'
@@ -20,7 +20,7 @@ import { answerPermission, answerQuestion, cancelRun, continueRun, startRun } fr
 import { documentsFor } from './doc-files'
 import { openDoc } from './documents'
 import { cleanRequest, recordOutcome } from './outcome-record'
-import { Store } from './store'
+import { appStore, closeAppStore } from './app-store'
 import { readTracker } from './tracker'
 import { emptySearch, readSeen } from './seen'
 import { applyBrowserLink, browserLinkAvailable, browserLinkRegistered } from './browser-link'
@@ -42,15 +42,10 @@ export function applyNativeTheme(settings: Settings): void {
     settings.theme === 'system' ? 'system' : settings.theme === 'midnight' ? 'dark' : 'light'
 }
 
-let store: Store | null = null
-function jobs(): Store {
-  store ??= new Store(path.join(app.getPath('userData'), 'shortlist.db'))
-  return store
-}
+const jobs = appStore
 
 export function closeStore(): void {
-  store?.close()
-  store = null
+  closeAppStore()
 }
 
 /** The saved folder, only when it still passes the check. */
@@ -113,7 +108,12 @@ export function registerIpc(): void {
 
   handle(Channels.engineDetect, () => detectAll(ENGINE_ONE_ENABLED ? loadSettings().engine : 'api-key', keyInfo()))
   handle(Channels.apiKeySave, (_event, key) => saveKey(key))
-  handle(Channels.apiKeyRemove, () => removeKey())
+  handle(Channels.apiKeyRemove, (_event, provider) => removeKey(provider))
+  handle(Channels.apiKeyUse, (_event, raw) => {
+    const req = raw as { provider?: unknown; model?: unknown } | null
+    return useProvider(req?.provider, req?.model)
+  })
+  handle(Channels.apiKeyModels, (_event, provider) => modelsFor(provider))
   handle(Channels.engineSignIn, () => openSignIn())
   // The folder is passed only so nothing inside it is mistaken for a real program.
   handle(Channels.healthCheck, () => checkComputer(defaultDeps(currentWorkspace()?.path ?? null)))

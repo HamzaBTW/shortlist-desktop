@@ -1,129 +1,106 @@
-import Anthropic from '@anthropic-ai/sdk'
-import { app, safeStorage, session, type Session } from 'electron'
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
-import { addSpend, isKeyFormat, NO_KEY, type KeyInfo, type SaveKeyResult } from '../../shared/api-key'
+import { app, safeStorage } from 'electron'
+import {
+  checkBaseUrl,
+  isKeyFor,
+  isProviderId,
+  originFor,
+  type KeyInfo,
+  type ModelsResult,
+  type ProviderId,
+  type SaveKeyRequest,
+  type SaveKeyResult
+} from '../../shared/api-key'
+import { lockedFetch } from './net'
+import { listModels } from './provider-check'
+import { KeyVault, type Crypto, type KeyForRun } from './vault'
 
-// Engine 2, "Anthropic API key". The key is encrypted with the system's own store (safeStorage:
-// DPAPI on Windows, Keychain on macOS, the keyring on Linux) and kept in the app's data folder.
-// It is decrypted only here, in the main process, right before a run, and never sent to the
-// screens. Linux without a keyring would store it close to plain text, so the app refuses.
+// The "API key" engine's keys, one per provider (Anthropic, OpenAI, Gemini, OpenRouter, or a
+// custom OpenAI-compatible address). Encrypted with the system's own store (safeStorage) in
+// api-keys.json in the app's data folder; an older single api-key.json is migrated on first use.
+// Decrypted only here, in the main process, right before a run; never sent to the screens.
 
-interface Stored {
-  /** safeStorage-encrypted key, base64. */
-  enc: string
-  last4: string
-  addedAt: string
-  spentUsd: number
+const crypto: Crypto = {
+  storage() {
+    if (!safeStorage.isEncryptionAvailable()) return 'weak'
+    if (process.platform === 'linux') {
+      const backend = safeStorage.getSelectedStorageBackend()
+      if (backend === 'basic_text' || backend === 'unknown') return 'weak'
+    }
+    return 'ok'
+  },
+  encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+  decrypt: (b64) => safeStorage.decryptString(Buffer.from(b64, 'base64'))
 }
 
-const file = (): string => path.join(app.getPath('userData'), 'api-key.json')
-
-function storage(): KeyInfo['storage'] {
-  if (!safeStorage.isEncryptionAvailable()) return 'weak'
-  if (process.platform === 'linux') {
-    const backend = safeStorage.getSelectedStorageBackend()
-    if (backend === 'basic_text' || backend === 'unknown') return 'weak'
-  }
-  return 'ok'
+let vault: KeyVault | null = null
+function v(): KeyVault {
+  vault ??= new KeyVault(app.getPath('userData'), crypto)
+  return vault
 }
 
-function load(): Stored | null {
-  try {
-    const raw = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Stored>
-    if (typeof raw.enc !== 'string' || typeof raw.last4 !== 'string' || typeof raw.addedAt !== 'string') return null
-    return { enc: raw.enc, last4: raw.last4, addedAt: raw.addedAt, spentUsd: typeof raw.spentUsd === 'number' ? addSpend(0, raw.spentUsd) : 0 }
-  } catch {
-    return null
-  }
+export const keyInfo = (): KeyInfo => v().info()
+export const readForRun = (): KeyForRun | null => v().readForRun()
+export const recordSpend = (cost: unknown): void => v().recordSpend(cost)
+
+export function removeKey(provider: unknown): KeyInfo {
+  if (isProviderId(provider)) v().remove(provider)
+  return v().info()
 }
 
-function save(stored: Stored): void {
-  const tmp = `${file()}.tmp`
-  writeFileSync(tmp, JSON.stringify(stored, null, 2), { mode: 0o600 })
-  renameSync(tmp, file())
-}
-
-export function keyInfo(): KeyInfo {
-  const s = load()
-  const st = storage()
-  return s ? { saved: true, last4: s.last4, addedAt: s.addedAt, spentUsd: s.spentUsd, storage: st } : { ...NO_KEY, storage: st }
-}
-
-/** The key, for a run. Main process only; null when none is saved or it can't be decrypted. */
-export function readKey(): string | null {
-  const s = load()
-  if (!s || storage() !== 'ok') return null
-  try {
-    const key = safeStorage.decryptString(Buffer.from(s.enc, 'base64'))
-    return isKeyFormat(key) ? key : null
-  } catch {
-    return null
-  }
-}
-
-/** Adds a finished run's reported cost to the total shown in Settings. */
-export function recordSpend(cost: unknown): void {
-  const s = load()
-  if (!s) return
-  const next = addSpend(s.spentUsd, cost)
-  if (next !== s.spentUsd) save({ ...s, spentUsd: next })
-}
-
-export function removeKey(): KeyInfo {
-  rmSync(file(), { force: true })
-  rmSync(`${file()}.tmp`, { force: true })
-  return keyInfo()
-}
-
-const MODELS_URL = 'https://api.anthropic.com/v1/models'
-let checkSession: Session | null = null
-
-/** A session for the key check only: no cache on disk, no permissions, one address. */
-function keySession(): Session {
-  if (checkSession) return checkSession
-  const s = session.fromPartition('shortlist-key-check', { cache: false })
-  s.setPermissionRequestHandler((_c, _p, cb) => cb(false))
-  s.setPermissionCheckHandler(() => false)
-  s.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, cb) => {
-    cb({ cancel: !(details.url === MODELS_URL || details.url.startsWith(`${MODELS_URL}?`)) })
-  })
-  checkSession = s
-  return s
+/** Makes a saved provider the one that runs commands, optionally with another model. */
+export function useProvider(provider: unknown, model: unknown): KeyInfo {
+  if (isProviderId(provider)) v().setActive(provider, typeof model === 'string' ? model.trim() : null)
+  return v().info()
 }
 
 /**
- * Checks the key with Anthropic's model list (free: it runs no model), then saves it encrypted.
- * The request goes through its own locked session, with the address and credentials set here so
- * nothing in the person's environment (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN) is picked up.
+ * Checks the key with the provider's free model list, then saves it encrypted and makes that
+ * provider the active one. Requests go through a locked session, host-pinned, no redirects.
  */
 export async function saveKey(raw: unknown): Promise<SaveKeyResult> {
-  const key = typeof raw === 'string' ? raw.trim() : raw
-  if (!isKeyFormat(key)) return { ok: false, reason: 'format' }
-  if (storage() !== 'ok') return { ok: false, reason: 'storage' }
-
-  const s = keySession()
-  const client = new Anthropic({
-    apiKey: key,
-    authToken: null,
-    baseURL: 'https://api.anthropic.com',
-    maxRetries: 0,
-    timeout: 15_000,
-    fetch: (url, init) => s.fetch(String(url), { ...(init as RequestInit), credentials: 'omit', redirect: 'error' })
-  })
-  try {
-    await client.models.list({ limit: 1 })
-  } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return { ok: false, reason: 'invalid' }
-    if (err instanceof Anthropic.APIConnectionError) return { ok: false, reason: 'offline' }
-    if (!app.isPackaged) console.log(`[key check] failed: ${err instanceof Anthropic.APIError ? err.status : (err as Error).name}`)
-    return { ok: false, reason: 'failed' }
+  const req = raw as Partial<SaveKeyRequest> | null
+  if (!req || !isProviderId(req.provider)) return { ok: false, reason: 'format' }
+  const provider = req.provider
+  const key = typeof req.key === 'string' ? req.key.trim() : ''
+  let baseUrl: string | null = null
+  let local = false
+  if (provider === 'custom') {
+    const c = checkBaseUrl(req.baseUrl)
+    if (!c.ok) return { ok: false, reason: 'baseUrl' }
+    baseUrl = c.url
+    local = c.local
   }
+  const noKeyOk = provider === 'custom' && local && key === ''
+  if (!noKeyOk && !isKeyFor(provider, key)) return { ok: false, reason: 'format' }
+  if (!noKeyOk && crypto.storage() !== 'ok') return { ok: false, reason: 'storage' }
+  const model = typeof req.model === 'string' && req.model.trim() ? req.model.trim() : null
+  if (model !== null && (model.length > 200 || /\s/.test(model))) return { ok: false, reason: 'model' }
 
-  try {
-    save({ enc: safeStorage.encryptString(key).toString('base64'), last4: key.slice(-4), addedAt: new Date().toISOString().slice(0, 10), spentUsd: 0 })
-  } catch {
-    return { ok: false, reason: 'failed' }
+  const origin = originFor(provider, baseUrl)
+  if (!origin) return { ok: false, reason: 'baseUrl' }
+  const res = await listModels(provider, key, baseUrl, lockedFetch(origin), AbortSignal.timeout(15_000))
+  if (!res.ok) {
+    if (!app.isPackaged) console.log(`[key check] ${provider} failed: ${res.reason}`)
+    return { ok: false, reason: res.reason }
   }
-  return { ok: true, info: keyInfo() }
+  if (!v().put(provider, key, { model, baseUrl })) return { ok: false, reason: 'failed' }
+  return { ok: true, info: v().info(), models: res.models }
+}
+
+/** The provider's live model list (needs its saved key), for the picker. */
+export async function modelsFor(provider: unknown): Promise<ModelsResult> {
+  if (!isProviderId(provider)) return { ok: false, reason: 'failed' }
+  const info = v().info().providers?.find((p) => p.provider === provider)
+  if (!info?.saved) return { ok: false, reason: 'noKey' }
+  const key = v().readKey(provider) ?? ''
+  if (provider !== 'custom' && !key) return { ok: false, reason: 'noKey' }
+  const origin = originFor(provider, info.baseUrl)
+  if (!origin) return { ok: false, reason: 'failed' }
+  const res = await listModels(provider, key, info.baseUrl, lockedFetch(origin), AbortSignal.timeout(15_000))
+  return res.ok ? { ok: true, models: res.models } : { ok: false, reason: res.reason === 'offline' ? 'offline' : 'failed' }
+}
+
+/** For a run: the provider's own origin, to pin its requests. */
+export function runOrigin(r: KeyForRun): string | null {
+  return originFor(r.provider, r.baseUrl)
 }

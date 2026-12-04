@@ -10,7 +10,7 @@
 
 A calm desktop app for the open-source [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) workflow. It is a front-end only: your profile, tracker and application folders stay in your own copy of ai-job-search, and every button runs that repo's own commands.
 
-**Status:** early. It connects to your folder and runs on your own signed-in Claude Code or, if you prefer, your own Anthropic API key. It adds jobs and checks your fit, finds and ranks new jobs, shows your tracker as a board, and records status updates. It also checks this computer for the tools the commands use (Settings › This computer) without installing anything. A first-run wizard connects the AI, checks the computer, picks or sets up your folder and starts building your profile. The Profile screen shows each profile file read-only, with "Update with AI" for the parts the setup command can update. Reports shows how far applications got, replies by channel and skill gaps, and exports a PDF in the app's own design.
+**Status:** early. It connects to your folder and runs on your own signed-in Claude Code or, if you prefer, your own API key (Anthropic, OpenAI, Gemini, OpenRouter or a custom OpenAI-compatible address). It adds jobs and checks your fit, finds and ranks new jobs, shows your tracker as a board, and records status updates. It also checks this computer for the tools the commands use (Settings › This computer) without installing anything. A first-run wizard connects the AI, checks the computer, picks or sets up your folder and starts building your profile. The Profile screen shows each profile file read-only, with "Update with AI" for the parts the setup command can update. Reports shows how far applications got, replies by channel and skill gaps, and exports a PDF in the app's own design.
 
 ## Platforms
 - **Windows:** tested. The installer is on the [Releases page](https://github.com/HamzaBTW/shortlist-desktop/releases).
@@ -22,7 +22,7 @@ A calm desktop app for the open-source [ai-job-search](https://github.com/ai-job
 
 ## Install (Windows)
 1. Install what Shortlist needs first. It checks for these and never installs them for you:
-   - **Claude Code** 2.1.310 or newer, installed. Either sign in to it (Shortlist then runs on your own Claude plan) or add an Anthropic API key in Shortlist (runs are billed to that key). See [Trust and privacy](#trust-and-privacy).
+   - **Claude Code** 2.1.310 or newer, installed. Sign in to it (Shortlist then runs on your own Claude plan), or skip Claude Code entirely and add an API key in Shortlist (runs are billed to that key). See [Trust and privacy](#trust-and-privacy).
    - **A copy of [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search)**, or let the first-run wizard set up a new one. The wizard then helps you fill in your profile.
    - **Python 3.10 or newer**, **Bun**, and the **PDF toolkit** (`lualatex`, `xelatex`, the `pypdf` package and Poppler) that ai-job-search itself uses.
 2. Download `Shortlist-Setup-<version>.exe` from the [Releases page](https://github.com/HamzaBTW/shortlist-desktop/releases) and run it. It installs for your user only, so it needs no administrator rights. You can pick the folder.
@@ -56,18 +56,21 @@ Shortlist is a front-end. It has no account, no telemetry, no analytics and no n
 ### How the AI signs in
 You choose one engine in **Settings › AI engine**. Shortlist never switches engines by itself.
 - **Your Claude Code** (default): Shortlist starts the Claude Code installed on your computer in the background, inside your job-search folder. It uses Claude Code's own sign-in and your own Claude plan. Shortlist never reads, stores or handles that login: it only asks Claude Code "signed in, yes or no?", and **Sign in** opens Claude Code's own sign-in in a terminal window.
-- **Anthropic API key**: the same Claude Code program, run with your key instead of your sign-in, so runs are billed to your Anthropic account. Any other sign-in is removed for these runs.
-  - When you save the key, Shortlist checks it once with Anthropic's free model list (no model runs, no cost).
-  - The key is stored encrypted with your system's own protection (Windows DPAPI, macOS Keychain, the Linux keyring) in `api-key.json` in the app-data folder. On Linux without a keyring, Shortlist refuses to save it.
-  - The key is decrypted only when a run starts and is never shown again; the screen shows only its last 4 characters. **Remove key** deletes it.
-  - Commands the AI runs (Bash, PowerShell) cannot read it: Claude Code removes credentials from their environment (Shortlist sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` for every run, with either engine).
-  - With a key, Claude Code switches off claude.ai connectors such as Indeed.
-  - The key card shows roughly what the key has spent since you added it, added up from each run's cost as Claude Code reports it. Your Anthropic console has the exact figure.
+- **API key** (built in, needs no other program): Shortlist runs the folder's own command itself and talks to the provider you pick with your own key: Anthropic, OpenAI, Google Gemini, OpenRouter, or any OpenAI-compatible address (a server on the internet over https, or one on your own computer such as Ollama or LM Studio over http://localhost, where a key is optional). Runs are billed to that provider account. Nothing else signs in.
+  - **What it does:** it sends the folder's `CLAUDE.md` and the command's text (read from your folder when the run starts, never copied into the app) to the model, and runs the tools the model asks for: Read, Write, Edit, Glob, Grep, a shell (PowerShell on Windows), WebFetch and questions to you. Every tool is judged by Shortlist's own rules first. Files outside your folder (links are followed to where they really lead), `git push`, folder deletes and administrator commands are always refused. Changes inside `.claude/` and `tools/` (the framework's own commands and code) always show an Allow once / Deny card, even with "accept edits" and auto-approve on. A shell command goes ahead without a card only if your folder's `.claude/settings.json` allows it and it chains nothing else. It stops after 40 steps in one turn.
+  - **Not available here:** claude.ai connectors (so no Indeed search), and helper agents: a command that hands work to sub-agents is done by the same model in one go.
+  - **Web:** WebFetch reads public pages only (no private or local addresses, checked on the address actually connected to; every redirect is checked). Anthropic's own web search is used only with Anthropic and only when web reads don't ask; with the other providers the model reads pages one at a time through WebFetch. This engine does not check robots.txt by itself; the framework's own scripts do.
+  - When you save a key, Shortlist checks it once with the provider's free model list (no model runs, no cost). **Load model list** fetches the same list.
+  - Keys are stored encrypted with your system's own protection (Windows DPAPI, macOS Keychain, the Linux keyring) in `api-keys.json` in the app-data folder, one entry per provider. On Linux without a keyring, Shortlist refuses to save a key. A key saved by an earlier version (`api-key.json`) is moved in as the Anthropic entry, with its spending.
+  - A key is decrypted only when a run starts, only in the main process, and is never shown again; the screen shows only its last 4 characters. Commands the AI runs cannot read it: their environment is stripped of anything that looks like a credential. **Remove key** deletes it.
+  - Requests go through a locked connection that can reach only that provider's host (for a custom address, only the address you typed), with no cookies, no cache and no redirects. A custom address must be https:// (public) or http://localhost / 127.0.0.1 / [::1]; addresses with a user name or password, or on a private network, are refused.
+  - The conversation so far is kept in the app's own database (`shortlist.db`, the 50 newest per folder) so a reply can continue it, even after a restart.
+  - The key card shows what the provider reports a run cost where it reports one (OpenRouter does); other providers show no total.
 
 ### Everything that goes over the network
 - **The AI engine.** Claude Code talks to Anthropic and sends what a task needs, such as a job posting and the parts of your profile it is matching. The job-search commands also read job pages and search the web (your folder's rules on robots.txt and site terms apply). This is the same as running the commands in Claude Code yourself.
 - **The update check.** At most once a day, Shortlist asks GitHub's public release list for this app (`api.github.com/repos/HamzaBTW/shortlist-desktop/releases`), with a generic client name and nothing about you, and shows a notice if there is a newer version. It never downloads or installs anything. Turn it off in Settings.
-- **The API-key check.** Only when you save a key: one request to `api.anthropic.com/v1/models` with that key.
+- **The API-key engine.** Only when you choose it: each model request goes to that provider (`api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `openrouter.ai`, or the custom address you typed) and sends what a task needs. Saving a key (or loading the model list) is one free request to that provider's model list. The WebFetch tool reads the public web pages a command asks for.
 - **Setting up a new folder** (wizard, only if you choose it): your installed Git copies the framework from GitHub (`HamzaBTW/ai-job-search` for the UAE, `ai-job-search-dev/ai-job-search` elsewhere) at a commit tested with this release. No submodules, no hooks, and the copy's push address is set to `DISABLED`.
 - **Links you click** (a job posting, "Show me how") open in your own browser.
 - **The browser button** (optional, below) makes no network request of its own. Even with "Send jobs straight to Shortlist" on, the job travels only between your browser and Shortlist on this computer.
@@ -96,7 +99,7 @@ The switch is not available on macOS and Linux yet. If something goes wrong with
 In your app-data folder (`%APPDATA%\Shortlist` on Windows, `~/Library/Application Support/Shortlist` on macOS, `~/.config/Shortlist` on Linux):
 - `settings.json` (your preferences) and `workspace.json` (which folder you chose)
 - `shortlist.db`: the jobs you started from the app, their results and replies, and the "Add to board" / "Hide" choices on ranked jobs
-- `api-key.json` (only if you added a key; encrypted), `update-check.json` (when it last checked), `run-settings.json` (the settings every run gets: hooks off)
+- `api-keys.json` (only if you added a key; encrypted), `update-check.json` (when it last checked), `run-settings.json` (the settings every run gets: hooks off)
 - `browser-link\` (only while "Send jobs straight to Shortlist" is on: the browser host file and launcher)
 
 Uninstalling leaves this folder (and removes the browser registry entries, if the switch was on); delete the folder to remove everything.

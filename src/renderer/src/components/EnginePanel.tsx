@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ENGINE_ONE_ENABLED } from '../../../shared/api-key'
+import { ENGINE_ONE_ENABLED, PROVIDER_META, PROVIDERS, type ProviderId } from '../../../shared/api-key'
 import type { EngineSet, EngineStatus } from '../../../shared/engine'
 import { CLAUDE_CODE_SETUP } from '../../../shared/health'
 
@@ -10,9 +10,6 @@ interface EnginePanelProps {
   /** "Use this engine". Only the person switches engines; the app never does it by itself. */
   onUse: (id: EngineSet['active']) => void
 }
-
-/** Where people create an API key (Anthropic's own console). */
-const KEY_PAGE = 'https://console.anthropic.com/settings/keys'
 
 const GLYPH: Record<string, string> = { ready: '✓', checking: '●', signedOut: '▲', noKey: '▲', outdated: '▲', notFound: '✕', error: '✕' }
 const TONE: Record<string, string> = { ready: 'done', checking: 'active', signedOut: '', noKey: '', outdated: '', notFound: 'failed', error: 'failed' }
@@ -47,31 +44,99 @@ function ProgramHelp({ status }: { status: EngineStatus | null }) {
   )
 }
 
+const KEY_PAGES: Record<ProviderId, string | null> = {
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  openai: 'https://platform.openai.com/api-keys',
+  gemini: 'https://aistudio.google.com/apikey',
+  openrouter: 'https://openrouter.ai/keys',
+  custom: null
+}
+
+const KEY_HINTS: Record<ProviderId, string> = {
+  anthropic: 'sk-ant-…',
+  openai: 'sk-…',
+  gemini: 'AIza…',
+  openrouter: 'sk-or-…',
+  custom: ''
+}
+
 function KeyCard({ status, active, onRecheck, onUse }: { status: EngineStatus | null; active: boolean; onRecheck: () => void; onUse: () => void }) {
   const { t, i18n } = useTranslation()
+  const key = status?.key
+  const [provider, setProvider] = useState<ProviderId>(key?.provider ?? 'anthropic')
   const [draft, setDraft] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  // The provider list follows the engine's own choice until the person picks another one.
+  const picked = useRef(false)
+  const urlTouched = useRef(false)
+  const [model, setModel] = useState('')
+  const [fetched, setFetched] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const key = status?.key
   const state = status?.state ?? 'checking'
   const money = (usd: number): string => new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(usd)
+  const entry = key?.providers?.find((p) => p.provider === provider)
+  const isActiveProvider = key?.provider === provider
+  const models = [...new Set([...PROVIDER_META[provider].curated, ...fetched])]
+  const pageUrl = KEY_PAGES[provider]
+  const keyOptional = provider === 'custom'
+
+  useEffect(() => {
+    if (!picked.current && key?.provider) setProvider(key.provider)
+  }, [key?.provider])
+
+  // A saved custom address is shown, and pre-filled when the key is replaced.
+  useEffect(() => {
+    if (provider === 'custom' && !urlTouched.current) setBaseUrl(entry?.baseUrl ?? '')
+  }, [provider, entry?.baseUrl])
+
+  const pick = (next: ProviderId): void => {
+    picked.current = true
+    urlTouched.current = false
+    setProvider(next)
+    setDraft('')
+    setBaseUrl('')
+    setModel('')
+    setFetched([])
+    setProblem(null)
+  }
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (!draft.trim() || saving) return
+    if (saving || (!draft.trim() && !keyOptional)) return
     setSaving(true)
     setProblem(null)
-    const r = await window.shortlist.saveApiKey(draft.trim())
+    const r = await window.shortlist.saveApiKey({
+      provider,
+      key: draft.trim(),
+      ...(provider === 'custom' ? { baseUrl: baseUrl.trim() } : {}),
+      ...(model.trim() ? { model: model.trim() } : {})
+    })
     setSaving(false)
     if (r.ok) {
       setDraft('')
+      setModel('')
+      if (r.models) setFetched(r.models)
       onRecheck()
     } else setProblem(r.reason)
   }
 
   const remove = async (): Promise<void> => {
-    await window.shortlist.removeApiKey()
+    await window.shortlist.removeApiKey(provider)
     onRecheck()
+  }
+
+  const loadModels = async (): Promise<void> => {
+    const r = await window.shortlist.listApiKeyModels(provider)
+    if (r.ok) setFetched(r.models)
+    else setProblem(`models.${r.reason}`)
+  }
+
+  const useThis = async (): Promise<void> => {
+    await window.shortlist.useApiKeyProvider(provider, model.trim() || undefined)
+    setModel('')
+    onRecheck()
+    onUse()
   }
 
   return (
@@ -84,63 +149,133 @@ function KeyCard({ status, active, onRecheck, onUse }: { status: EngineStatus | 
       </div>
       <p className="sl-t-sm">{t('engine.key.privacy')}</p>
 
-      {key?.saved ? (
+      <label className="sl-col">
+        <span className="sl-t-label">{t('engine.key.provider')}</span>
+        <select className="field" value={provider} onChange={(e) => pick(e.target.value as ProviderId)}>
+          {PROVIDERS.map((p) => (
+            <option key={p} value={p}>
+              {t(`engine.key.providers.${p}`)}
+              {key?.providers?.find((x) => x.provider === p)?.saved ? ` · ${t('engine.key.savedMark')}` : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {entry?.saved && (
         <>
           <div className="engine-state" role="status">
-            <span className={`sl-glyph${state === 'ready' ? ' sl-glyph--done' : TONE[state] ? ` sl-glyph--${TONE[state]}` : ''}`} aria-hidden="true">
-              {state === 'ready' ? '✓' : GLYPH[state]}
+            <span className={`sl-glyph${entry.ready ? ' sl-glyph--done' : ''}`} aria-hidden="true">
+              {entry.ready ? '✓' : '▲'}
             </span>
-            <span>{state === 'ready' || state === 'noKey' ? t('engine.key.saved', { last4: key.last4 }) : t(`engine.state.${state}`, { version: status?.version, min: status?.minVersion })}</span>
+            <span>
+              {entry.last4 ? t('engine.key.saved', { last4: entry.last4 }) : t('engine.key.savedNoKey')}
+              {entry.model ? ` · ${entry.model}` : ''}
+            </span>
           </div>
-          <p className="sl-t-sm">{t('engine.key.spent', { amount: money(key.spentUsd), date: key.addedAt })}</p>
-          <div className="screen__actions">
-            {!active && state === 'ready' && (
-              <button type="button" className="sl-btn sl-btn--primary" onClick={onUse}>
-                {t('engine.use')}
+          {provider === 'custom' && entry.baseUrl && <p className="sl-t-sm">{t('engine.key.savedUrl', { url: entry.baseUrl })}</p>}
+          {entry.spentUsd > 0 && <p className="sl-t-sm">{t('engine.key.spent', { amount: money(entry.spentUsd), date: entry.addedAt })}</p>}
+          {!entry.ready && <p className="sl-t-sm">{t('engine.key.needsModel')}</p>}
+          <div className="key-form">
+            <label className="sl-col">
+              <span className="sl-t-label">{t('engine.key.model')}</span>
+              <input
+                className="field"
+                list="engine-models"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={entry.model ?? t('engine.key.modelPlaceholder')}
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <datalist id="engine-models">
+                {models.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </label>
+            <div className="screen__actions">
+              <button type="button" className="sl-btn" onClick={() => void loadModels()}>
+                {t('engine.key.loadModels')}
               </button>
-            )}
-            <button type="button" className="sl-btn" onClick={() => void remove()}>
-              {t('engine.key.remove')}
-            </button>
+              {(!isActiveProvider || !active || model.trim() !== '') && (
+                <button type="button" className="sl-btn sl-btn--primary" disabled={!entry.ready && !model.trim()} onClick={() => void useThis()}>
+                  {t('engine.use')}
+                </button>
+              )}
+              <button type="button" className="sl-btn" onClick={() => void remove()}>
+                {t('engine.key.remove')}
+              </button>
+            </div>
           </div>
-          <ProgramHelp status={status} />
         </>
-      ) : key?.storage === 'weak' ? (
+      )}
+
+      {key?.storage === 'weak' && !keyOptional ? (
         <p className="sl-t-sm" role="note">
           {t('engine.key.weakStorage')}
         </p>
       ) : (
         <form className="key-form" onSubmit={(e) => void submit(e)}>
+          {provider === 'custom' && (
+            <label className="sl-col">
+              <span className="sl-t-label">{t('engine.key.baseUrl')}</span>
+              <input
+                className="field"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="http://localhost:11434/v1"
+                value={baseUrl}
+                onChange={(e) => {
+                  urlTouched.current = true
+                  setBaseUrl(e.target.value)
+                }}
+              />
+            </label>
+          )}
           <label className="sl-col">
-            <span className="sl-t-label">{t('engine.key.label')}</span>
+            <span className="sl-t-label">{entry?.saved ? t('engine.key.replace') : t('engine.key.label')}{keyOptional ? ` (${t('engine.key.optionalLocal')})` : ''}</span>
             <input
               type="password"
               className="field"
               autoComplete="off"
               spellCheck={false}
-              placeholder="sk-ant-…"
+              placeholder={KEY_HINTS[provider]}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               aria-invalid={problem !== null}
             />
           </label>
-          {problem && (
-            <p className="sl-t-sm" role="alert">
-              {t(`engine.key.problem.${problem}`)}
-            </p>
+          {!entry?.saved && (
+            <label className="sl-col">
+              <span className="sl-t-label">{t('engine.key.model')}</span>
+              <input className="field" list="engine-models" autoComplete="off" spellCheck={false} placeholder={PROVIDER_META[provider].defaultModel ?? t('engine.key.modelPlaceholder')} value={model} onChange={(e) => setModel(e.target.value)} />
+              <datalist id="engine-models">
+                {models.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </label>
           )}
           <div className="screen__actions">
-            <button type="submit" className="sl-btn sl-btn--primary" disabled={!draft.trim() || saving}>
+            <button type="submit" className="sl-btn sl-btn--primary" disabled={(!draft.trim() && !keyOptional) || saving}>
               {saving ? t('engine.key.checking') : t('engine.key.save')}
             </button>
-            <button type="button" className="sl-btn" onClick={() => void window.shortlist.openLink(KEY_PAGE)}>
-              {t('engine.key.getOne')}
-            </button>
+            {pageUrl && (
+              <button type="button" className="sl-btn" onClick={() => void window.shortlist.openLink(pageUrl)}>
+                {t('engine.key.getOne')}
+              </button>
+            )}
           </div>
-          <p className="sl-t-sm">{t('engine.key.how')}</p>
+          <p className="sl-t-sm">{t(`engine.key.how.${provider}`)}</p>
         </form>
       )}
+      {problem && (
+        <p className="sl-t-sm" role="alert">
+          {t(`engine.key.problem.${problem}`)}
+        </p>
+      )}
       <p className="sl-t-sm">{t('engine.key.billing')}</p>
+      {state === 'noKey' && <span className="visually-hidden">{t('engine.state.noKey')}</span>}
     </article>
   )
 }

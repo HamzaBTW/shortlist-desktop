@@ -21,6 +21,14 @@ export class Store {
         data TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS jobs_by_workspace ON jobs (workspace, created_at);
+      CREATE TABLE IF NOT EXISTS api_sessions (
+        id TEXT PRIMARY KEY,
+        workspace TEXT NOT NULL,
+        command TEXT,
+        data TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS api_sessions_by_workspace ON api_sessions (workspace, updated_at);
       CREATE TABLE IF NOT EXISTS picks (
         workspace TEXT NOT NULL,
         key TEXT NOT NULL,
@@ -40,6 +48,29 @@ export class Store {
     const out: Record<string, 'board' | 'hidden' | 'cleared'> = {}
     for (const r of rows) if (r.state === 'board' || r.state === 'hidden' || r.state === 'cleared') out[r.key] = r.state
     return out
+  }
+
+  /** The built-in engine's conversation so far, so a reply (even after a restart) can continue it. */
+  saveApiSession(workspace: string, id: string, command: string | undefined, data: string): boolean {
+    if (!ID.test(id) || data.length > 8 * 1024 * 1024) return false
+    this.db
+      .prepare(
+        `INSERT INTO api_sessions (id, workspace, command, data, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET data = excluded.data, command = excluded.command, updated_at = excluded.updated_at
+         WHERE api_sessions.workspace = excluded.workspace`
+      )
+      .run(id, workspace, command ?? null, data, Date.now())
+    // Keep the 50 newest per folder.
+    this.db
+      .prepare('DELETE FROM api_sessions WHERE workspace = ? AND id NOT IN (SELECT id FROM api_sessions WHERE workspace = ? ORDER BY updated_at DESC, rowid DESC LIMIT 50)')
+      .run(workspace, workspace)
+    return true
+  }
+
+  loadApiSession(workspace: string, id: string): { command: string | undefined; data: string } | null {
+    if (!ID.test(id)) return null
+    const row = this.db.prepare('SELECT command, data FROM api_sessions WHERE id = ? AND workspace = ?').get(id, workspace) as { command: string | null; data: string } | undefined
+    return row ? { command: row.command ?? undefined, data: row.data } : null
   }
 
   /** Sets or (with null) clears one decision. */
