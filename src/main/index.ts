@@ -52,8 +52,8 @@ function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 1024,
-    minHeight: 680,
+    minWidth: 480,
+    minHeight: 520,
     show: false,
     title: APP_NAME,
     icon,

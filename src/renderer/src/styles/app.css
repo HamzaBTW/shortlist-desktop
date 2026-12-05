@@ -678,26 +678,13 @@ button {
 
 .results {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
   gap: var(--space-3);
-  align-items: start;
-}
-
-@media (min-width: 1100px) {
-  .results {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1700px) {
-  .results {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  align-items: stretch;
 }
 
 .result {
-  flex: none;
-  min-width: 0;
+  min-inline-size: 0;
 }
 
 .result__head {
@@ -739,11 +726,11 @@ button {
 
 .result__actions {
   flex-wrap: wrap;
+  margin-block-start: auto;
 }
 
 .report {
   flex: none;
-  max-width: 880px;
 }
 
 .report summary {
@@ -849,7 +836,8 @@ button {
 
 .health-row__text {
   gap: 2px;
-  min-width: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .sl-check--warn {
@@ -1542,7 +1530,7 @@ button {
 
 .report-wells {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
   gap: var(--space-2);
 }
 
@@ -1693,7 +1681,8 @@ button {
 
   .app-side.sl-side,
   .app-side--rail.sl-side {
-    width: 100%;
+    inline-size: auto;
+    align-self: stretch;
     flex-direction: row;
     align-items: center;
     gap: var(--space-2);

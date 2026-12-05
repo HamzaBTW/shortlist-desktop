@@ -25,6 +25,28 @@ test('the layout has the icon rail and the top strip breakpoints', () => {
   assert.match(css, /@media \(max-width: 679px\)/)
 })
 
+test('the main window can resize to the narrow layouts', () => {
+  const main = readFileSync('src/main/index.ts', 'utf8')
+  const windowOptions = main.match(/new BrowserWindow\(\{([^}]+)/)?.[1] ?? ''
+  assert.match(windowOptions, /\bwidth:\s*1280,/)
+  assert.match(windowOptions, /\bheight:\s*800,/)
+  assert.match(windowOptions, /\bminWidth:\s*480,/)
+  assert.match(windowOptions, /\bminHeight:\s*520,/)
+})
+
+test('Search results fit the available width and align card actions', () => {
+  const results = [...css.matchAll(/\.results\s*\{([^}]+)\}/g)]
+  assert.equal(results.length, 1)
+  const grid = results[0]?.[1] ?? ''
+  assert.match(grid, /grid-template-columns:\s*repeat\(auto-fill, minmax\(min\(440px, 100%\), 1fr\)\)/)
+  assert.match(grid, /align-items:\s*stretch/)
+  assert.match(css, /\.result__actions\s*\{[^}]*margin-block-start:\s*auto/)
+})
+
+test('Reports metric wells wrap to fit the available width', () => {
+  assert.match(css, /\.report-wells\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(160px, 100%\), 1fr\)\)/)
+})
+
 test('Settings tab badges: folder problems and a not-ready engine, nothing while unknown or checking', async () => {
   const { settingsTabAttention } = await import('../src/shared/settings-tabs.ts')
   const none = { folder: false, engines: false, permissions: false, search: false, app: false }
