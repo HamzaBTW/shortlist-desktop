@@ -39,11 +39,13 @@ function realish(full: string): string {
 
 export function resolveSafe(workspace: string, input: unknown): Resolved {
   if (typeof input !== 'string' || input.length === 0 || input.includes('\0')) return { ok: false, reason: 'outsideFolder' }
-  const base = realish(path.resolve(workspace))
+  const rawBase = path.resolve(workspace)
+  const base = realish(rawBase)
   const lexical = path.resolve(base, input)
   const real = realish(lexical)
-  // Both the typed path and where it really leads must be inside the folder.
-  if (!within(base, lexical) || !within(base, real)) return { ok: false, reason: 'outsideFolder' }
+  // Both the typed path (against the folder as given or as resolved, e.g. Windows 8.3 short names)
+  // and where it really leads must be inside the folder.
+  if ((!within(base, lexical) && !within(rawBase, lexical)) || !within(base, real)) return { ok: false, reason: 'outsideFolder' }
   const rel = path.relative(base, real)
   const first = rel.split(path.sep)[0] ?? ''
   const protectedPath = (PROTECTED_DIRS as readonly string[]).some((d) => norm(d) === norm(first))

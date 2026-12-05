@@ -211,6 +211,12 @@ test('policy: nothing outside the folder is read or written, including through a
   }
   assert.deepEqual(judgeBuiltin('Read', { file_path: 'link/secret.txt' }, w, base), { decision: 'deny', reason: 'outsideFolder' })
   assert.deepEqual(judgeBuiltin('Write', { file_path: 'link/new.txt' }, w, base), { decision: 'deny', reason: 'outsideFolder' })
+  // An alias for the workspace itself (like a Windows 8.3 short path or macOS /var) still matches files inside it.
+  const alias = path.join(fresh(), 'ws-alias')
+  symlinkSync(w, alias, 'junction')
+  assert.deepEqual(judgeBuiltin('Write', { file_path: path.join(alias, 'tools', 'x.py') }, alias, { ...base, autoApprove: true }), { decision: 'ask', protectedPath: true })
+  assert.deepEqual(judgeBuiltin('Write', { file_path: path.join(alias, 'cv', 'main.tex') }, alias, base), { decision: 'allow' })
+  assert.deepEqual(judgeBuiltin('Write', { file_path: path.join(alias, '..', 'outside.txt') }, alias, base), { decision: 'deny', reason: 'outsideFolder' })
 })
 
 test('policy: shell refusals stay, the folder allow-list needs a plain command, unknown tools never run', () => {
