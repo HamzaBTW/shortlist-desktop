@@ -59,6 +59,13 @@ test('Settings tab badges: folder problems and a not-ready engine, nothing while
   assert.equal(settingsTabAttention({ health: missing, workspaceOk: true, engineState: 'ready' }).folder, true)
 })
 
+test('FitRing never shrinks or clips inside flex headers', () => {
+  const ring = readFileSync('src/renderer/src/components/FitRing.tsx', 'utf8')
+  assert.match(ring, /viewBox=\{`0 0 \$\{px\} \$\{px\}`\}/)
+  assert.match(css, /\.sl-ring\s*\{[^}]*flex:\s*none/)
+  assert.match(css, /\.result__title\s*\{[^}]*flex:\s*1/)
+})
+
 test('media queries run from wide to narrow, so a narrower rule is not overridden', () => {
   const widths = [...css.matchAll(/@media \(max-width: (\d+)px\)/g)].map((m) => Number(m[1]))
   assert.ok(widths.length > 3)

@@ -577,6 +577,14 @@ button {
   gap: var(--space-3);
 }
 
+.sl-ring {
+  flex: none;
+}
+
+.sl-ring svg {
+  display: block;
+}
+
 .job-card__row .sl-ring {
   flex: none;
 }
@@ -694,7 +702,8 @@ button {
 }
 
 .result__title {
-  min-width: 0;
+  flex: 1;
+  min-inline-size: 0;
   gap: 2px;
 }
 
