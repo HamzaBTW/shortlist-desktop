@@ -1,14 +1,15 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { activeEngine, type EngineSet } from '../../shared/engine'
+import { activeEngine, isSignInEngine, type EngineSet } from '../../shared/engine'
 import { needsAttention, type ToolCheck } from '../../shared/health'
 import type { UpdateStatus } from '../../shared/updates'
-import { DEFAULT_SETTINGS, type RunStartResult, type Settings as SettingsData, type WorkspaceStatus } from '../../shared/ipc'
+import { cleanSettings, DEFAULT_SETTINGS, type RunStartResult, type Settings as SettingsData, type WorkspaceStatus } from '../../shared/ipc'
 import { rankedSnapshot, revivedRankedKeys, staleSearchJobs, type IncompleteJob, type Pick, type RankedJob, type SearchData } from '../../shared/search'
 import { columnFor, type TrackerData, type TrackerRow } from '../../shared/tracker'
 import { readyToStart, shouldAutoStart, type ClipOffer } from '../../shared/clip'
 import { AddJobDialog } from './components/AddJobDialog'
+import { CliQuickSwitch } from './components/CliPreferences'
 import { Launch } from './components/Launch'
 import { MiniHost } from './components/MiniHost'
 import { MiniWindow } from './components/MiniWindow'
@@ -245,7 +246,7 @@ export function App() {
   useTheme(settings.theme)
 
   const update = useCallback((patch: Partial<SettingsData>) => {
-    setSettings((current) => ({ ...current, ...patch }))
+    setSettings((current) => cleanSettings(patch, current))
     void window.shortlist.setSettings(patch).then(setSettings)
   }, [])
 
@@ -620,6 +621,9 @@ export function App() {
         busy={running}
         fitView={settings.fitView}
         onFitView={(fitView) => update({ fitView })}
+        onChecklistCheck={(id, value) => setJobs((all) => all.map((current) => current.id === job.id
+          ? { ...current, checklistChecked: { ...current.checklistChecked, [id]: value } }
+          : current))}
         onReply={reply}
         onNotNow={notNow}
         onRemove={remove}
@@ -685,6 +689,7 @@ export function App() {
         engines={engines}
         onRecheckEngine={recheckEngine}
         onUseEngine={useEngine}
+        busy={running}
         health={health}
         checkingHealth={checkingHealth}
         onRecheckHealth={recheckComputer}
@@ -815,6 +820,10 @@ export function App() {
         }
       />
       <main className="app-main">
+        {engine && isSignInEngine(engine.engine) && (
+          <CliQuickSwitch key={engine.engine} engine={engine.engine} models={engine.availableModels} preference={settings.cliConfig[engine.engine]} disabled={running}
+            onChange={(preference) => update({ cliConfig: { [engine.engine]: preference } })} />
+        )}
         <div key={typeof view === 'string' ? view : 'job' in view ? `job:${view.job}` : `row:${view.row}`} className="screen-fade">
           {screen}
         </div>

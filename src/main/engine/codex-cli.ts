@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import type { EngineStatus } from '../../shared/engine.ts'
+import { cleanCliPreference, type EngineStatus } from '../../shared/engine.ts'
 import { CliRun, spawnSpec, type CliAdapter, type CliOptions, type CliRunDeps, type LineParser, type Parsed } from './cli-run.ts'
 import { findCli, parseVersion, versionAtLeast, type CliBinary } from './find.ts'
 import { scrubbedEnv } from './tools.ts'
@@ -32,6 +32,9 @@ export const codexEnv = (): NodeJS.ProcessEnv => scrubbedEnv()
 export function codexArgs(opts: CliOptions, resume?: string, platform: string = process.platform): string[] | null {
   if (resume !== undefined && !UUID.test(resume)) return null
   const common = ['--json', '--skip-git-repo-check', '--ignore-user-config', '-c', 'approval_policy=never', '-c', `sandbox_workspace_write.network_access=${opts.allowWeb ? 'true' : 'false'}`, ...(platform === 'win32' ? ['-c', 'windows.sandbox=unelevated'] : [])]
+  const { model, effort } = cleanCliPreference('codex', opts.preference)
+  if (model) common.push('--model', model)
+  if (effort) common.push('-c', `model_reasoning_effort=${effort}`)
   if (resume === undefined) return ['exec', '--sandbox', 'workspace-write', ...common, '-']
   // `exec resume` has no --sandbox flag; the same setting goes in as a config value.
   return ['exec', 'resume', ...common, '-c', 'sandbox_mode=workspace-write', resume, '-']

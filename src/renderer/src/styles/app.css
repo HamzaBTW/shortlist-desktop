@@ -163,6 +163,59 @@ button {
   gap: var(--space-2);
 }
 
+.verification-checklist summary {
+  cursor: pointer;
+}
+
+.verification-checklist summary .sl-badge {
+  margin-inline-start: var(--space-2);
+}
+
+.verification-checklist label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.cli-quick-switch {
+  margin-block-end: var(--space-3);
+}
+
+.cli-quick-switch > button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.cli-quick-switch fieldset {
+  margin-block-start: var(--space-2);
+}
+
+.cli-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.cli-preferences label {
+  display: grid;
+  flex: 1 1 9rem;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.cli-preferences__custom {
+  display: grid;
+  flex-basis: 100%;
+  gap: var(--space-2);
+}
+
 .board {
   display: grid;
   grid-template-columns: repeat(5, minmax(168px, 1fr));

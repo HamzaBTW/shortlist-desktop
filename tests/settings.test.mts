@@ -16,7 +16,8 @@ test('keeps valid values', () => {
     autoStartClip: true,
     runInBackground: true,
     browserLink: false,
-    engine: 'claude-code'
+    engine: 'claude-code',
+    cliConfig: {}
   })
 })
 
@@ -47,8 +48,8 @@ test('drops unknown keys and bad values', () => {
 })
 
 test('a patch only changes what it names', () => {
-  const base = { theme: 'light-relax' as const, guide: false, askEveryChange: true, askWeb: false, autoApprove: false, fitView: 'short' as const, slots: DEFAULT_SETTINGS.slots, setupDone: false, updateCheck: true, engine: 'claude-code' as const, autoStartClip: true, runInBackground: true, browserLink: false }
-  assert.deepEqual(cleanSettings({ guide: true }, base), { theme: 'light-relax', guide: true, askEveryChange: true, askWeb: false, autoApprove: false, fitView: 'short', slots: DEFAULT_SETTINGS.slots, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true, browserLink: false })
+  const base = { ...DEFAULT_SETTINGS, theme: 'light-relax' as const, guide: false, askEveryChange: true, askWeb: false }
+  assert.deepEqual(cleanSettings({ guide: true }, base), { ...base, guide: true })
 })
 
 test('the engine is one of the four run engines; anything else keeps the current one', () => {
@@ -58,6 +59,23 @@ test('the engine is one of the four run engines; anything else keeps the current
   assert.equal(cleanSettings({ engine: 'antigravity' }).engine, 'antigravity')
   assert.equal(cleanSettings({ engine: 'codex --yolo' }).engine, 'claude-code')
   assert.equal(cleanSettings({ engine: 'bypass' }, { ...DEFAULT_SETTINGS, engine: 'api-key' }).engine, 'api-key')
+})
+
+test('CLI preferences validate model IDs and engine-specific effort and can be reset independently', () => {
+  const base = cleanSettings({ cliConfig: {
+    'claude-code': { model: 'vendor/model-v1:beta@provider', effort: 'max' },
+    codex: { model: '-c', effort: 'max' },
+    antigravity: { model: 'valid\n', effort: 'xhigh' },
+    'api-key': { model: 'ignored', effort: 'low' }
+  } })
+  assert.deepEqual(base.cliConfig, {
+    'claude-code': { model: 'vendor/model-v1:beta@provider', effort: 'max' },
+    antigravity: { effort: 'xhigh' }
+  })
+  const updated = cleanSettings({ cliConfig: { 'claude-code': {}, codex: { model: 'a'.repeat(121), effort: 'medium' } } }, base)
+  assert.deepEqual(updated.cliConfig, { codex: { effort: 'medium' }, antigravity: { effort: 'xhigh' } })
+  assert.deepEqual(cleanSettings({ cliConfig: [] }, updated).cliConfig, updated.cliConfig)
+  assert.ok(base.cliConfig['claude-code'])
 })
 
 test('setupDone is kept only as a boolean', () => {

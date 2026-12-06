@@ -6,6 +6,8 @@ import { FitRing } from '../components/FitRing'
 import { PostingLink } from '../components/PostingLink'
 import { Markdown } from '../components/Markdown'
 import { ReplyBox } from '../components/ReplyBox'
+import { VerificationChecklist } from '../components/VerificationChecklist'
+import { extractChecklist } from '../../../shared/checklist'
 import { shortenFit } from '../../../shared/fit'
 import { postingLink } from '../../../shared/links'
 import type { FitView } from '../../../shared/ipc'
@@ -20,6 +22,7 @@ interface JobDetailProps {
   /** Short or Detail view of the fit result, remembered in Settings. */
   fitView: FitView
   onFitView: (view: FitView) => void
+  onChecklistCheck: (id: string, value: boolean) => void
   onReply: (job: Job, reply: string) => Promise<string | null>
   onNotNow: (job: Job) => void
   onRemove: (job: Job) => void
@@ -32,12 +35,14 @@ function fromTitle(title: string): { company: string; role: string } {
   return parts.length >= 2 ? { role: parts.slice(0, -1).join(' '), company: parts[parts.length - 1]! } : { role: '', company: '' }
 }
 
-export function JobDetail({ job, row, busy, fitView, onFitView, onReply, onNotNow, onRemove, onBack }: JobDetailProps) {
+export function JobDetail({ job, row, busy, fitView, onFitView, onChecklistCheck, onReply, onNotNow, onRemove, onBack }: JobDetailProps) {
   const { t } = useTranslation()
   const [problem, setProblem] = useState<string | null>(null)
   const running = job.phase === 'running'
   const isApply = (job.kind ?? 'apply') === 'apply'
   const link = isApply ? postingLink(row?.source, job.input, job.link) : null
+  const checklist = extractChecklist(job.result)
+  const body = checklist.bodyWithoutChecklist
 
   const send = async (text: string): Promise<void> => {
     setProblem(await onReply(job, text))
@@ -98,16 +103,6 @@ export function JobDetail({ job, row, busy, fitView, onFitView, onReply, onNotNo
         </section>
       )}
 
-      {!running && isApply && (
-        <Documents
-          paths={job.documents}
-          company={row?.company ?? fromTitle(job.title).company}
-          role={row?.role ?? fromTitle(job.title).role}
-          hints={row ? [row.cvFile, row.coverLetterFile] : []}
-          refresh={job.phase}
-        />
-      )}
-
       {job.denied.length > 0 && (
         <section className="sl-tile panel">
           <h2 className="sl-t-title">{t('job.deniedTitle')}</h2>
@@ -131,7 +126,20 @@ export function JobDetail({ job, row, busy, fitView, onFitView, onReply, onNotNo
         </section>
       )}
 
-      {!running && (job.result || (job.phase === 'failed' && job.sessionId)) && (
+      {!running && isApply && (
+        <Documents
+          paths={job.documents}
+          company={row?.company ?? fromTitle(job.title).company}
+          role={row?.role ?? fromTitle(job.title).role}
+          hints={row ? [row.cvFile, row.coverLetterFile] : []}
+          refresh={job.phase}
+        />
+      )}
+      {!running && checklist.items.length > 0 && (
+        <VerificationChecklist title={checklist.title} items={checklist.items} checked={job.checklistChecked} onCheck={onChecklistCheck} />
+      )}
+
+      {!running && (body || (job.sessionId && (job.phase === 'failed' || checklist.items.length > 0))) && (
         <section className="sl-tile fit-card" aria-labelledby="fit-title">
           <div className="sl-tile__head">
             <h2 id="fit-title" className="sl-t-title">
@@ -162,7 +170,7 @@ export function JobDetail({ job, row, busy, fitView, onFitView, onReply, onNotNo
             </p>
           )}
 
-          {job.result && (
+          {body && (
             <div className="view-toggle" role="group" aria-label={t('fit.viewLabel')}>
               {(['short', 'detail'] as const).map((v) => (
                 <button key={v} type="button" className="sl-btn sl-btn--sm" aria-pressed={fitView === v} onClick={() => onFitView(v)}>
@@ -171,7 +179,7 @@ export function JobDetail({ job, row, busy, fitView, onFitView, onReply, onNotNo
               ))}
             </div>
           )}
-          {job.result && <Markdown text={fitView === 'short' ? shortenFit(job.result, job.asksToProceed) : job.result} />}
+          {body && <Markdown text={fitView === 'short' ? shortenFit(body, job.asksToProceed) : body} />}
 
           {job.sessionId && job.phase !== 'running' && (
             <ReplyBox busy={busy} truthHint={isApply} onSend={(text) => onReply(job, text)} />

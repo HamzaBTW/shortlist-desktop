@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ENGINE_ONE_ENABLED, PROVIDER_META, PROVIDERS, type ProviderId } from '../../../shared/api-key'
-import type { EngineSet, EngineStatus } from '../../../shared/engine'
+import type { CliConfig, CliPreference, EngineSet, EngineStatus, SignInEngine } from '../../../shared/engine'
+import { CliPreferences } from './CliPreferences'
 import { CLAUDE_CODE_SETUP, ANTIGRAVITY_CLI_SETUP, CODEX_CLI_SETUP } from '../../../shared/health'
 
 interface EnginePanelProps {
@@ -9,6 +10,9 @@ interface EnginePanelProps {
   onRecheck: () => void
   /** "Use this engine". Only the person switches engines; the app never does it by itself. */
   onUse: (id: EngineSet['active']) => void
+  cliConfig?: CliConfig
+  cliBusy?: boolean
+  onCliChange?: (engine: SignInEngine, preference: CliPreference) => void
 }
 
 const GLYPH: Record<string, string> = { ready: '✓', checking: '●', signedOut: '▲', noKey: '▲', outdated: '▲', notFound: '✕', error: '✕' }
@@ -47,7 +51,7 @@ function ProgramHelp({ status }: { status: EngineStatus | null }) {
 const CLI_PAGES = { codex: CODEX_CLI_SETUP, antigravity: ANTIGRAVITY_CLI_SETUP } as const
 
 /** Codex CLI and Antigravity CLI: the person's own program, signed in with their own plan or Google account. */
-function CliCard({ id, status, active, onUse }: { id: 'codex' | 'antigravity'; status: EngineStatus | null; active: boolean; onUse: () => void }) {
+function CliCard({ id, status, active, onUse, preferences }: { id: 'codex' | 'antigravity'; status: EngineStatus | null; active: boolean; onUse: () => void; preferences: ReactNode }) {
   const { t } = useTranslation()
   const state = status?.state ?? 'checking'
   const name = t(`engine.cli.${id}.name`)
@@ -62,6 +66,7 @@ function CliCard({ id, status, active, onUse }: { id: 'codex' | 'antigravity'; s
       </div>
       <p className="sl-t-sm">{t(`engine.cli.${id}.privacy`)}</p>
       <StateLine status={status} name={name} />
+      {preferences}
       <div className="screen__actions">
         {state === 'signedOut' && (
           <button type="button" className="sl-btn sl-btn--primary" onClick={() => void window.shortlist.signInEngine(id)}>
@@ -321,12 +326,15 @@ function KeyCard({ status, active, onRecheck, onUse }: { status: EngineStatus | 
   )
 }
 
-export function EnginePanel({ engines, onRecheck, onUse }: EnginePanelProps) {
+export function EnginePanel({ engines, onRecheck, onUse, cliConfig, cliBusy = false, onCliChange }: EnginePanelProps) {
   const { t } = useTranslation()
   const cc = engines?.claudeCode ?? null
   const ccState = cc?.state ?? 'checking'
   const active = engines?.active ?? 'claude-code'
   const checking = ccState === 'checking'
+  const preferences = (engine: SignInEngine, status?: EngineStatus | null) => onCliChange && (
+    <CliPreferences engine={engine} models={status?.availableModels} preference={cliConfig?.[engine]} disabled={cliBusy} onChange={(value) => onCliChange(engine, value)} />
+  )
 
   return (
     <section className="sl-tile panel" aria-labelledby="engine-title">
@@ -350,6 +358,7 @@ export function EnginePanel({ engines, onRecheck, onUse }: EnginePanelProps) {
             </div>
             <p className="sl-t-sm">{t('engine.cc.privacy')}</p>
             <StateLine status={cc} />
+            {preferences('claude-code', cc)}
             <div className="screen__actions">
               {ccState === 'signedOut' && (
                 <button type="button" className="sl-btn sl-btn--primary" onClick={() => void window.shortlist.signInEngine('claude-code')}>
@@ -369,8 +378,8 @@ export function EnginePanel({ engines, onRecheck, onUse }: EnginePanelProps) {
 
         <KeyCard status={engines?.apiKey ?? null} active={active === 'api-key'} onRecheck={onRecheck} onUse={() => onUse('api-key')} />
 
-        <CliCard id="codex" status={engines?.codex ?? null} active={active === 'codex'} onUse={() => onUse('codex')} />
-        <CliCard id="antigravity" status={engines?.antigravity ?? null} active={active === 'antigravity'} onUse={() => onUse('antigravity')} />
+        <CliCard id="codex" status={engines?.codex ?? null} active={active === 'codex'} onUse={() => onUse('codex')} preferences={preferences('codex', engines?.codex)} />
+        <CliCard id="antigravity" status={engines?.antigravity ?? null} active={active === 'antigravity'} onUse={() => onUse('antigravity')} preferences={preferences('antigravity', engines?.antigravity)} />
       </div>
     </section>
   )

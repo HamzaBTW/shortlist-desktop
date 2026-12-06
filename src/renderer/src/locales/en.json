@@ -117,6 +117,23 @@
     }
   },
   "engine": {
+    "preferences": {
+      "model": "Model",
+      "effort": "Effort",
+      "default": "CLI default",
+      "custom": "Enter a custom model…",
+      "customLabel": "Custom model ID",
+      "save": "Save model",
+      "cancel": "Cancel",
+      "quick": "Model {{model}} · Effort {{effort}}",
+      "level": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Max"
+      }
+    },
     "title": "AI engine",
     "recommended": "Recommended",
     "comingSoon": "Coming soon",
@@ -270,6 +287,7 @@
     }
   },
   "job": {
+    "checklistProgress": "{{checked}}/{{total}} checked",
     "back": "Pipeline",
     "working": "Working on it",
     "stop": "Stop",

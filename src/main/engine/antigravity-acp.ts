@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
-import type { PermissionAsk, RunEvent } from '../../shared/engine.ts'
-import { antigravityEnv } from './antigravity-cli.ts'
+import { cleanCliPreference, type PermissionAsk, type RunEvent } from '../../shared/engine.ts'
+import { antigravityEnv, antigravityModelVariant } from './antigravity-cli.ts'
 import { buildCliPrompt, spawnSpec, type CliOptions } from './cli-run.ts'
 import type { CliBinary } from './find.ts'
 import { findCli } from './find.ts'
@@ -46,6 +46,33 @@ const rec = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const shellName = (): string => (process.platform === 'win32' ? 'PowerShell' : 'Bash')
+
+function configChoice(options: unknown, key: 'model' | 'effort') {
+  const category = key === 'model' ? 'model' : 'thought_level'
+  return (Array.isArray(options) ? options.map(rec) : []).find((option) =>
+    option['type'] === 'select' && Boolean(str(option['id'])) &&
+    (option['category'] === category || option['id'] === key || option['id'] === category))
+}
+
+function supportsValue(option: Json, value: string): boolean {
+  const choices: unknown = option['options']
+  return Array.isArray(choices) && choices.some((entry) => {
+    const choice = rec(entry)
+    return choice['value'] === value || (Array.isArray(choice['options']) && choice['options'].some((item) => rec(item)['value'] === value))
+  })
+}
+
+/** Choose advertised values, including grouped options and agy's combined CLI model names. */
+export function acpPreference(options: unknown, input: unknown, key: 'model' | 'effort'): { configId: string; value: string } | null {
+  const option = configChoice(options, key)
+  if (!option) return null
+  const preference = cleanCliPreference('antigravity', input)
+  const variant = preference.model ? antigravityModelVariant(preference.model) : undefined
+  const modelOption = key === 'model' ? option : configChoice(options, 'model')
+  const standalone = preference.model && modelOption && supportsValue(modelOption, preference.model)
+  const value = key === 'model' ? (standalone ? preference.model : variant?.model) : (preference.effort ?? (standalone ? undefined : variant?.effort))
+  return value && value !== option['currentValue'] && supportsValue(option, value) ? { configId: str(option['id']), value } : null
+}
 
 const FILE_TOOLS = new Set(['write_file', 'write_to_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content', 'sed_file', 'notebook_edit', 'delete_knowledge'])
 const WEB_TOOLS = new Set(['read_url_content', 'search_web', 'open_browser_url', 'execute_browser_javascript', 'browser_subagent', 'read_browser_page', 'click_browser_pixel'])
@@ -144,6 +171,8 @@ export class AntigravityRun implements RunHandle {
     child.on('error', () => this.fail('Antigravity CLI could not be started.'))
     child.on('close', (code) => {
       this.child = null
+      for (const resolve of this.calls.values()) resolve({ error: true })
+      this.calls.clear()
       this.closeWaiting()
       if (this.ended) return
       if (this.cancelled) return this.fail('The run was stopped.')
@@ -179,6 +208,7 @@ export class AntigravityRun implements RunHandle {
       const init = await this.request('initialize', { protocolVersion: 1, clientCapabilities: {} })
       if (init['error']) return this.fail('Antigravity CLI did not start a session.')
       let sessionId: string
+      let session: Json
       if (resume) {
         // The program replays the old conversation before it answers: that replay is not this turn.
         this.muted = true
@@ -186,13 +216,25 @@ export class AntigravityRun implements RunHandle {
         this.muted = false
         if (r['error']) return this.fail('That session can no longer be continued.')
         sessionId = resume
+        session = rec(r['result'])
       } else {
         const r = await this.request('session/new', { cwd: this.d.workspace, mcpServers: [] })
-        sessionId = str(rec(r['result'])['sessionId'])
+        session = rec(r['result'])
+        sessionId = str(session['sessionId'])
         if (!SESSION.test(sessionId)) return this.fail(str(rec(r['error'])['message']) || 'Antigravity CLI did not start a session.')
       }
       this.sessionId = sessionId
       this.d.emit({ type: 'session', runId: this.runId, sessionId })
+      let config = session['configOptions']
+      for (const key of ['model', 'effort'] as const) {
+        if (this.cancelled || this.ended || !this.child) return
+        const change = acpPreference(config, this.d.options.preference, key)
+        if (!change) continue
+        const response = await this.request('session/set_config_option', { sessionId, ...change }, 3000)
+        const updated = rec(response['result'])['configOptions']
+        if (Array.isArray(updated)) config = updated
+      }
+      if (this.cancelled || this.ended || !this.child) return
       const res = await this.request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] })
       if (this.ended) return
       if (this.cancelled) return this.fail('The run was stopped.')
@@ -227,10 +269,17 @@ export class AntigravityRun implements RunHandle {
     if (this.child?.stdin?.writable) this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`)
   }
 
-  private request(method: string, params: Json): Promise<Json> {
+  private request(method: string, params: Json, timeout?: number): Promise<Json> {
     return new Promise((resolve) => {
       const id = ++this.nextId
-      this.calls.set(id, resolve)
+      const timer = timeout === undefined ? undefined : setTimeout(() => {
+        this.calls.delete(id)
+        resolve({ error: true })
+      }, timeout)
+      this.calls.set(id, (response) => {
+        clearTimeout(timer)
+        resolve(response)
+      })
       this.write({ id, method, params })
     })
   }

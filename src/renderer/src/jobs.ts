@@ -44,6 +44,7 @@ export interface Job {
   target?: string
   /** PDFs (cv/..., cover_letters/...) this job's runs wrote, as relative paths. */
   documents?: string[]
+  checklistChecked?: Record<string, boolean>
   /**
    * The posting's own web address when the job came from the browser button. Kept apart from `input`
    * (the text the command receives), so the command never sees the link.

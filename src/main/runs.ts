@@ -106,16 +106,16 @@ function begin(target: WebContents, prompt: string, command: string | undefined,
     run = new AntigravityRun({
       workspace: ws.path,
       appName: APP_NAME,
-      options: { acceptEdits, allowWeb, command, autoApprove: s.autoApprove, shellAllow: readShellAllowList(ws.path) },
+      options: { acceptEdits, allowWeb, command, autoApprove: s.autoApprove, shellAllow: readShellAllowList(ws.path), preference: s.cliConfig.antigravity },
       emit: emitTo(target, command, drafted, false)
     })
   } else if (engine === 'codex') {
     // Codex's own sandbox and approval rules apply; this app's cards can't reach them.
-    run = new CodexRun({ workspace: ws.path, appName: APP_NAME, options: { acceptEdits, allowWeb, command }, emit: emitTo(target, command, drafted, false) })
+    run = new CodexRun({ workspace: ws.path, appName: APP_NAME, options: { acceptEdits, allowWeb, command, preference: s.cliConfig.codex }, emit: emitTo(target, command, drafted, false) })
   } else {
     run = new ClaudeCodeRun(
       ws.path,
-      { acceptEdits, allowWeb, autoApprove: s.autoApprove, command, settingsFile: runSettingsFile() },
+      { acceptEdits, allowWeb, autoApprove: s.autoApprove, command, settingsFile: runSettingsFile(), preference: s.cliConfig['claude-code'] },
       emitTo(target, command, drafted, false)
     )
   }

@@ -19,6 +19,7 @@ export interface EngineStatus {
   state: EngineState
   version?: string
   minVersion?: string
+  availableModels?: { id: string; label: string }[]
   /** API-key engine only: whether a key is saved (never the key itself). */
   key?: KeyInfo
 }
@@ -37,6 +38,36 @@ export const RUN_ENGINES = ['claude-code', 'api-key', 'codex', 'antigravity'] as
 /** The programs that sign in through their own login (the API-key engine has no program). */
 export const SIGN_IN_ENGINES = ['claude-code', 'codex', 'antigravity'] as const
 export type SignInEngine = (typeof SIGN_IN_ENGINES)[number]
+
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export interface CliPreference {
+  model?: string
+  effort?: EffortLevel
+}
+export type CliConfig = Partial<Record<SignInEngine, CliPreference>>
+
+export const CLI_EFFORTS: Record<SignInEngine, readonly EffortLevel[]> = {
+  'claude-code': ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['low', 'medium', 'high', 'xhigh'],
+  antigravity: ['low', 'medium', 'high', 'xhigh']
+}
+
+export function isCliModel(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 120 && !value.startsWith('-') && !/[^A-Za-z0-9._:/@-]/.test(value)
+}
+
+export function isCliEffort(engine: SignInEngine, value: unknown): value is EffortLevel {
+  return CLI_EFFORTS[engine].some((level) => level === value)
+}
+
+export function cleanCliPreference(engine: SignInEngine, input: unknown): CliPreference {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
+  const { model, effort } = input as Record<string, unknown>
+  return {
+    ...(isCliModel(model) ? { model } : {}),
+    ...(isCliEffort(engine, effort) ? { effort } : {})
+  }
+}
 
 export function isSignInEngine(v: unknown): v is SignInEngine {
   return typeof v === 'string' && (SIGN_IN_ENGINES as readonly string[]).includes(v)

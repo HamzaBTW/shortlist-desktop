@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
-import type { RunEvent } from '../../shared/engine.ts'
+import { cleanCliPreference, type CliPreference, type RunEvent } from '../../shared/engine.ts'
 import { expandCommand } from './api-runner.ts'
 import type { CliBinary } from './find.ts'
 import { killTree } from './proc.ts'
@@ -34,11 +34,17 @@ export interface LineParser {
 }
 
 export interface CliOptions {
+  preference?: CliPreference
   /** File changes inside the folder go ahead (the "accept edits" default). */
   acceptEdits: boolean
   /** Web access goes ahead (the "ask before it looks things up online" switch is off). */
   allowWeb: boolean
   command?: string
+}
+
+export function claudePreferenceArgs(input: unknown): string[] {
+  const { model, effort } = cleanCliPreference('claude-code', input)
+  return [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])]
 }
 
 export interface CliAdapter {

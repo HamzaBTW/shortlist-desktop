@@ -6,7 +6,9 @@ import { writeFileSync } from 'node:fs'
 import readline from 'node:readline'
 
 const argv = process.argv.slice(2)
-const seen = { argv, pid: process.pid, requests: [], permissionAnswers: [], cancelled: false, env: process.env.GEMINI_API_KEY ?? null }
+const seen = { argv, pid: process.pid, requests: [], configChanges: [], permissionAnswers: [], cancelled: false, env: process.env.GEMINI_API_KEY ?? null }
+const model = { id: 'model', type: 'select', currentValue: 'default-model', options: [{ value: 'test-model' }] }
+const effort = { id: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'high' }] }
 const save = () => writeFileSync('mock-acp-seen.json', JSON.stringify(seen))
 const send = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`)
 const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } })
@@ -36,11 +38,17 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
   seen.requests.push(m.method)
   save()
   if (m.method === 'initialize') return send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } })
-  if (m.method === 'session/new') return send({ id: m.id, result: { sessionId: randomUUID() } })
+  if (m.method === 'session/new') return send({ id: m.id, result: { sessionId: randomUUID(), configOptions: [model] } })
   if (m.method === 'session/load') {
     // History is replayed first, then the answer.
     update(m.params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'OLD ANSWER' } })
-    return send({ id: m.id, result: { sessionId: m.params.sessionId } })
+    return send({ id: m.id, result: { sessionId: m.params.sessionId, configOptions: [model] } })
+  }
+  if (m.method === 'session/set_config_option') {
+    seen.configChanges.push(m.params)
+    save()
+    if (m.params.configId === 'model') return send({ id: m.id, result: { configOptions: [{ ...model, currentValue: 'test-model' }, effort] } })
+    return send({ id: m.id, error: { code: -32601, message: 'Unsupported' } })
   }
   if (m.method === 'session/cancel') {
     seen.cancelled = true

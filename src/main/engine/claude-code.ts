@@ -5,8 +5,10 @@ import readline from 'node:readline'
 import { APP_NAME } from '../../shared/app-info'
 import type { KeyInfo } from '../../shared/api-key'
 import type { EngineSet, EngineStatus, PermissionAsk, Question, RunEvent } from '../../shared/engine'
+import type { CliPreference } from '../../shared/engine'
 import { detectCodex } from './codex-cli'
 import { detectAntigravity } from './antigravity-cli'
+import { claudePreferenceArgs } from './cli-run'
 import { apiKeyEnv, childEnv } from './env'
 import { findClaude, parseVersion, versionAtLeast, type ClaudeBinary } from './find'
 import { indeedTool, judge } from './policy'
@@ -21,7 +23,7 @@ export const MIN_VERSION = '2.1.310'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function command(bin: ClaudeBinary, args: string[]): { file: string; args: string[] } {
-  // Only fixed flags and validated session ids ever reach the command line;
+  // Only fixed flags and validated values ever reach the command line;
   // the person's text goes through stdin.
   return bin.viaCmd ? { file: process.env['ComSpec'] ?? 'cmd.exe', args: ['/d', '/c', bin.path, ...args] } : { file: bin.path, args }
 }
@@ -140,7 +142,7 @@ export class ClaudeCodeRun implements RunHandle {
      * allowWeb: web pages and searches go ahead without a card.
      */
     /** apiKey: run on the "Anthropic API key" engine with this key (main process only). */
-    private readonly options: { acceptEdits: boolean; allowWeb: boolean; autoApprove?: boolean; command?: string; settingsFile?: string; apiKey?: string },
+    private readonly options: { acceptEdits: boolean; allowWeb: boolean; autoApprove?: boolean; command?: string; settingsFile?: string; apiKey?: string; preference?: CliPreference },
     private readonly emit: Emit
   ) {}
 
@@ -170,6 +172,7 @@ export class ClaudeCodeRun implements RunHandle {
     // The app's own settings on top (hooks off). A file path, not inline JSON, so cmd.exe can't mangle it.
     if (this.options.settingsFile) args.push('--settings', this.options.settingsFile)
     if (resumeSessionId) args.push('--resume', resumeSessionId)
+    args.push(...claudePreferenceArgs(this.options.preference))
 
     const c = command(bin, args)
     const env = this.options.apiKey ? apiKeyEnv(this.options.apiKey) : childEnv()

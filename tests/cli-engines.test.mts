@@ -8,9 +8,10 @@ import { effectiveEngine } from '../src/shared/api-key.ts'
 import { activeEngine, isSignInEngine, RUN_ENGINES, type EngineSet, type RunEvent } from '../src/shared/engine.ts'
 import { cleanSettings, DEFAULT_SETTINGS } from '../src/shared/ipc.ts'
 import { CodexRun, codexArgs, codexParser } from '../src/main/engine/codex-cli.ts'
-import { buildCliPrompt, type CliOptions, type Parsed } from '../src/main/engine/cli-run.ts'
+import { buildCliPrompt, claudePreferenceArgs, type CliOptions, type Parsed } from '../src/main/engine/cli-run.ts'
 import { findCli, type CliBinary } from '../src/main/engine/find.ts'
-import { AntigravityRun, acpArgs, isOwnScratch, pickOption, toPolicyCall } from '../src/main/engine/antigravity-acp.ts'
+import { AntigravityRun, acpArgs, acpPreference, isOwnScratch, pickOption, toPolicyCall } from '../src/main/engine/antigravity-acp.ts'
+import { parseAntigravityModels } from '../src/main/engine/antigravity-cli.ts'
 import { loginArgs } from '../src/main/engine/sign-in.ts'
 
 const MOCK = fileURLToPath(new URL('./fixtures/mock-cli.mjs', import.meta.url))
@@ -46,6 +47,41 @@ test('findCli: a program inside the job-search folder is never picked, nor is a 
 })
 
 // ---- the flags ----
+
+test('CLI model and effort flags are optional, validated and present on Codex resume', () => {
+  assert.deepEqual(claudePreferenceArgs({ model: 'opus', effort: 'max' }), ['--model', 'opus', '--effort', 'max'])
+  assert.deepEqual(claudePreferenceArgs({ model: '--resume', effort: 'bad' }), [])
+  const resume = '01a23f9d-05ba-7e30-ae23-0c37fcf8ce59'
+  const preference = { model: 'gpt-5.4', effort: 'xhigh' } as const
+  for (const session of [undefined, resume]) {
+    const args = codexArgs({ ...opts, preference }, session)!
+    const model = args.indexOf('--model')
+    assert.ok(model > 0)
+    assert.equal(args[model + 1], preference.model)
+    assert.equal(args[args.indexOf('model_reasoning_effort=xhigh') - 1], '-c')
+    assert.ok(args.includes('--ignore-user-config'))
+  }
+  const invalid = codexArgs({ ...opts, preference: { model: '-c', effort: 'max' } })!
+  assert.ok(!invalid.includes('--model') && !invalid.some((arg) => arg.startsWith('model_reasoning_effort=')))
+})
+
+test('Antigravity model discovery groups CLI effort variants into ACP model IDs', () => {
+  assert.deepEqual(parseAntigravityModels('Fetching models...\r\ngemini-4-neon-high\tGemini 4 Neon (High)\r\ngemini-4-neon-low\tGemini 4 Neon (Low)\r\norch-neon\tOrchestrator (Neon)\r\n'), [
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon' }, { id: 'orch-neon', label: 'Orchestrator (Neon)' }
+  ])
+})
+
+test('ACP selects advertised model and effort values and skips defaults or unsupported choices', () => {
+  const options = [
+    { id: 'agent_model', category: 'model', type: 'select', currentValue: 'gemini-4-neon', options: [{ group: 'models', options: [{ value: 'gemini-4-carbon' }] }] },
+    { id: 'effort', type: 'select', currentValue: 'medium', options: [{ value: 'high' }] }
+  ]
+  assert.deepEqual(acpPreference(options, { model: 'gemini-4-carbon-high' }, 'model'), { configId: 'agent_model', value: 'gemini-4-carbon' })
+  assert.deepEqual(acpPreference(options, { model: 'gemini-4-carbon-high' }, 'effort'), { configId: 'effort', value: 'high' })
+  assert.equal(acpPreference(options, { effort: 'xhigh' }, 'effort'), null)
+  assert.equal(acpPreference(options, { model: 'gemini-4-neon' }, 'model'), null)
+  assert.equal(acpPreference([], { effort: 'high' }, 'effort'), null)
+})
 
 test('codex flags: its own sandbox, never a bypass, and the prompt is not on the command line', () => {
   const first = codexArgs(opts)!
@@ -257,7 +293,7 @@ function driveAcp(w: string, over: Partial<ConstructorParameters<typeof Antigrav
     }
     throw new Error(`timed out; got ${JSON.stringify(events)}`)
   }
-  const seen = (): { argv: string[]; pid: number; requests: string[]; permissionAnswers: { outcome: string; optionId?: string }[]; cancelled: boolean; prompt?: string; allowedOutcome?: unknown; pushOutcome?: unknown; cardOutcome?: unknown; webOutcome?: unknown; unknownOutcome?: unknown; env: string | null } => JSON.parse(readFileSync(path.join(w, 'mock-acp-seen.json'), 'utf8'))
+  const seen = (): { argv: string[]; pid: number; requests: string[]; configChanges: { sessionId: string; configId: string; value: string }[]; permissionAnswers: { outcome: string; optionId?: string }[]; cancelled: boolean; prompt?: string; allowedOutcome?: unknown; pushOutcome?: unknown; cardOutcome?: unknown; webOutcome?: unknown; unknownOutcome?: unknown; env: string | null } => JSON.parse(readFileSync(path.join(w, 'mock-acp-seen.json'), 'utf8'))
   return { run, events, until, seen, answerWith: (v: boolean) => (autoAnswer = v) }
 }
 
@@ -269,6 +305,24 @@ function acpWorkspace(): string {
   writeFileSync(settings, JSON.stringify({ permissions: { allow: ['Bash(python --version)'] } }))
   return w
 }
+
+test('Antigravity applies updated options before prompting on new and resumed sessions, even if an option is refused', async () => {
+  const resume = '01a23f9d-05ba-7e30-ae23-0c37fcf8ce59'
+  for (const session of [undefined, resume]) {
+    const { run, until, seen } = driveAcp(acpWorkspace(), {}, { preference: { model: 'test-model', effort: 'high' } })
+    run.start('hello', session)
+    const finished = await until((e) => e.type === 'finished' || e.type === 'failed')
+    assert.equal(finished.type, 'finished')
+    const sessionId = finished.type === 'finished' ? finished.sessionId : null
+    assert.ok(sessionId)
+    if (session) assert.equal(sessionId, session)
+    assert.deepEqual(seen().requests.slice(0, 5), ['initialize', session ? 'session/load' : 'session/new', 'session/set_config_option', 'session/set_config_option', 'session/prompt'])
+    assert.deepEqual(seen().configChanges, [
+      { sessionId, configId: 'model', value: 'test-model' },
+      { sessionId, configId: 'thought_level', value: 'high' }
+    ])
+  }
+})
 const cmd = (w: string, word: string): string => {
   writeFileSync(path.join(w, '.claude', 'commands', 'apply.md'), `Apply to: $ARGUMENTS ${word}\nStop and ask.`)
   return '/apply https://jobs.example/1'

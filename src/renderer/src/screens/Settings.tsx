@@ -27,6 +27,7 @@ interface SettingsProps {
   engines: EngineSet | null
   onRecheckEngine: () => void
   onUseEngine: (id: EngineSet['active']) => void
+  busy: boolean
   health: ToolCheck[] | null
   checkingHealth: boolean
   onRecheckHealth: () => void
@@ -38,7 +39,7 @@ interface SettingsProps {
 type TabId = SettingsTabId
 const TABS: TabId[] = ['folder', 'engines', 'permissions', 'search', 'app']
 
-export function Settings({ settings, onChange, workspace, onWorkspace, engines, onRecheckEngine, onUseEngine, health, checkingHealth, onRecheckHealth, onRunSetup, update }: SettingsProps) {
+export function Settings({ settings, onChange, workspace, onWorkspace, engines, onRecheckEngine, onUseEngine, busy, health, checkingHealth, onRecheckHealth, onRunSetup, update }: SettingsProps) {
   const { t } = useTranslation()
   const [info, setInfo] = useState<AppInfo | null>(null)
 
@@ -114,7 +115,7 @@ export function Settings({ settings, onChange, workspace, onWorkspace, engines, 
         )}
         {tab === 'engines' && (
           <>
-            <EnginePanel engines={engines} onRecheck={onRecheckEngine} onUse={onUseEngine} />
+            <EnginePanel engines={engines} onRecheck={onRecheckEngine} onUse={onUseEngine} cliConfig={settings.cliConfig} cliBusy={busy} onCliChange={(id, preference) => onChange({ cliConfig: { [id]: preference } })} />
             <McpPanel />
           </>
         )}

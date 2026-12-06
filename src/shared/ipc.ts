@@ -11,7 +11,7 @@ import type { ToolCheck } from './health'
 import type { DropWaitingResult } from './search'
 import type { McpSaveRequest, McpSaveResult, McpServerView, McpTestResult } from './mcp'
 import type { KeyInfo, ModelsResult, ProviderId, SaveKeyRequest, SaveKeyResult } from './api-key'
-import { RUN_ENGINES, type ContinueRun, type EngineSet, type RunEvent, type SignInEngine, type StartRun } from './engine.ts'
+import { cleanCliPreference, RUN_ENGINES, SIGN_IN_ENGINES, type CliConfig, type ContinueRun, type EngineSet, type RunEvent, type SignInEngine, type StartRun } from './engine.ts'
 import type { Pick, SearchData } from './search'
 import { cleanSlots, DEFAULT_SLOTS, type Slots } from './slots.ts'
 import type { TrackerData } from './tracker'
@@ -48,6 +48,7 @@ export interface Settings {
   updateCheck: boolean
   /** The engine that runs the commands. Chosen by the person; never switched automatically. */
   engine: (typeof RUN_ENGINES)[number]
+  cliConfig: CliConfig
   /**
    * Start checking a job as soon as one is copied with the browser button and the person comes back to
    * the app (a fit check only; nothing is drafted). Off: the job is offered in Add a job instead.
@@ -65,7 +66,7 @@ export interface Settings {
   browserLink: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: true, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', autoStartClip: true, runInBackground: true, browserLink: false }
+export const DEFAULT_SETTINGS: Settings = { theme: 'system', guide: true, askEveryChange: false, askWeb: true, autoApprove: false, fitView: 'short', slots: DEFAULT_SLOTS, setupDone: false, updateCheck: true, engine: 'claude-code', cliConfig: {}, autoStartClip: true, runInBackground: true, browserLink: false }
 
 export interface AppInfo {
   name: string
@@ -266,7 +267,7 @@ export interface ShortlistApi {
 
 /** Keeps only known keys with valid values; anything else is dropped. */
 export function cleanSettings(input: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
-  const out: Settings = { ...base, slots: { ...base.slots } }
+  const out: Settings = { ...base, slots: { ...base.slots }, cliConfig: { ...base.cliConfig } }
   if (typeof input !== 'object' || input === null) return out
   const raw = input as Record<string, unknown>
   if (typeof raw.theme === 'string' && (THEME_CHOICES as readonly string[]).includes(raw.theme)) {
@@ -284,5 +285,14 @@ export function cleanSettings(input: unknown, base: Settings = DEFAULT_SETTINGS)
   if (typeof raw.runInBackground === 'boolean') out.runInBackground = raw.runInBackground
   if (typeof raw.browserLink === 'boolean') out.browserLink = raw.browserLink
   if (typeof raw.engine === 'string' && (RUN_ENGINES as readonly string[]).includes(raw.engine)) out.engine = raw.engine as Settings['engine']
+  if (raw.cliConfig && typeof raw.cliConfig === 'object' && !Array.isArray(raw.cliConfig)) {
+    const config = raw.cliConfig as Record<string, unknown>
+    for (const engine of SIGN_IN_ENGINES) {
+      if (!Object.hasOwn(config, engine)) continue
+      const preference = cleanCliPreference(engine, config[engine])
+      if (preference.model || preference.effort) out.cliConfig[engine] = preference
+      else delete out.cliConfig[engine]
+    }
+  }
   return out
 }

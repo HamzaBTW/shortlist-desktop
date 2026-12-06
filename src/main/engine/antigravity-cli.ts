@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import type { EngineStatus } from '../../shared/engine.ts'
+import { isCliEffort, isCliModel, type EffortLevel, type EngineStatus } from '../../shared/engine.ts'
 import { spawnSpec } from './cli-run.ts'
 import { findCli, parseVersion, versionAtLeast, type CliBinary } from './find.ts'
 import { scrubbedEnv } from './tools.ts'
@@ -21,11 +21,29 @@ function version(bin: CliBinary): Promise<string | null> {
   })
 }
 
-/** Signed in = `agy models` lists models (it needs the account). Only that answer is used. */
-function listsModels(bin: CliBinary): Promise<boolean> {
+export function antigravityModelVariant(id: string): { model: string; effort?: EffortLevel } {
+  const delimiter = id.lastIndexOf('-')
+  const effort = id.slice(delimiter + 1)
+  return delimiter > 0 && isCliEffort('antigravity', effort) ? { model: id.slice(0, delimiter), effort } : { model: id }
+}
+
+export function parseAntigravityModels(stdout: string): NonNullable<EngineStatus['availableModels']> {
+  const models = new Map<string, string>()
+  for (const line of stdout.split(/\r?\n/)) {
+    const [id, label] = line.trim().split(/\t+/)
+    if (!isCliModel(id) || !label?.trim()) continue
+    const { model, effort } = antigravityModelVariant(id)
+    // The CLI lists model/effort combinations; ACP has separate selectors for them.
+    models.set(model, effort ? label.trim().replace(/\s+\((?:low|medium|high|xhigh)\)$/i, '') : label.trim())
+  }
+  return Array.from(models, ([id, label]) => ({ id, label }))
+}
+
+/** Signed in = `agy models` lists models (it needs the account). */
+function listModels(bin: CliBinary): Promise<NonNullable<EngineStatus['availableModels']>> {
   const s = spawnSpec(bin, ['models'])
   return new Promise((resolve) => {
-    execFile(s.file, s.args, { env: antigravityEnv(), timeout: 30_000, windowsHide: true, maxBuffer: 200_000 }, (err, stdout) => resolve(!err && /\S\t\S/.test(stdout)))
+    execFile(s.file, s.args, { env: antigravityEnv(), timeout: 30_000, windowsHide: true, maxBuffer: 200_000 }, (err, stdout) => resolve(err ? [] : parseAntigravityModels(stdout)))
   })
 }
 
@@ -36,5 +54,6 @@ export async function detectAntigravity(workspace: string | null): Promise<Engin
   const v = await version(bin)
   if (!v) return { ...base, state: 'error' }
   if (!versionAtLeast(v, ANTIGRAVITY_MIN_VERSION)) return { ...base, state: 'outdated', version: v }
-  return { ...base, state: (await listsModels(bin)) ? 'ready' : 'signedOut', version: v }
+  const availableModels = await listModels(bin)
+  return { ...base, state: availableModels.length ? 'ready' : 'signedOut', version: v, availableModels }
 }

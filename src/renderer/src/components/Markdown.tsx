@@ -4,7 +4,7 @@ import { Fragment, type ReactNode } from 'react'
 // tables, bold and code. Everything becomes React text; no HTML is ever injected,
 // and links are shown as text, never made clickable.
 
-function inline(text: string): ReactNode[] {
+export function markdownInline(text: string): ReactNode[] {
   const out: ReactNode[] = []
   const re = /(\*\*[^*]+\*\*|`[^`]+`)/g
   let last = 0
@@ -38,7 +38,7 @@ function List({ items }: { items: ListLine[] }) {
   const ordered = /^\d/.test(first)
   const children = top.map((n, j) => (
     <li key={j}>
-      {inline(n.line.text)}
+      {markdownInline(n.line.text)}
       {n.children.length > 0 && <List items={n.children} />}
     </li>
   ))
@@ -70,7 +70,7 @@ export function Markdown({ text }: { text: string }) {
     if (heading) {
       const level = Math.min(heading[1]!.length + 2, 6)
       const H = `h${level}` as 'h3' | 'h4' | 'h5' | 'h6'
-      blocks.push(<H key={key}>{inline(heading[2]!)}</H>)
+      blocks.push(<H key={key}>{markdownInline(heading[2]!)}</H>)
       i++
       continue
     }
@@ -96,12 +96,12 @@ export function Markdown({ text }: { text: string }) {
           <table>
             {head && (
               <thead>
-                <tr>{head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr>
+                <tr>{head.map((c, j) => <th key={j}>{markdownInline(c)}</th>)}</tr>
               </thead>
             )}
             <tbody>
               {body.map((r, k) => (
-                <tr key={k}>{r.map((c, j) => <td key={j}>{inline(c)}</td>)}</tr>
+                <tr key={k}>{r.map((c, j) => <td key={j}>{markdownInline(c)}</td>)}</tr>
               ))}
             </tbody>
           </table>
@@ -113,7 +113,7 @@ export function Markdown({ text }: { text: string }) {
     if (/^\s*>/.test(line)) {
       const body: string[] = []
       while (i < lines.length && /^\s*>/.test(lines[i]!)) body.push(lines[i++]!.replace(/^\s*>\s?/, ''))
-      blocks.push(<blockquote key={key}>{inline(body.join(' '))}</blockquote>)
+      blocks.push(<blockquote key={key}>{markdownInline(body.join(' '))}</blockquote>)
       continue
     }
 
@@ -138,7 +138,7 @@ export function Markdown({ text }: { text: string }) {
         {para.map((p, j) => (
           <Fragment key={j}>
             {j > 0 && <br />}
-            {inline(p)}
+            {markdownInline(p)}
           </Fragment>
         ))}
       </p>
