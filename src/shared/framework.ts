@@ -12,10 +12,10 @@ export interface FrameworkPin {
 }
 
 export const FRAMEWORKS: Record<Region, FrameworkPin> = {
-  // The UAE edition (fork), master as of 2026-12-02 (upstream v2.2.0 merge plus the fork's /outreach).
-  uae: { url: 'https://github.com/HamzaBTW/ai-job-search.git', commit: 'cb28cbe9c957b87a9fefec85554e6e374f503c24' },
-  // Upstream v2.2.0, including the security fixes released on 2026-11-30.
-  elsewhere: { url: 'https://github.com/ai-job-search-dev/ai-job-search.git', commit: '44635cf1bfa67d2631fd3502288bb39be0c6e82a' }
+  // The UAE edition (fork), master as of 2026-12-06 (upstream 3de6040 merge plus the fork's UAE adaptations).
+  uae: { url: 'https://github.com/HamzaBTW/ai-job-search.git', commit: '7ca2b7983001062b35f21ff51dae74a7805f6117' },
+  // Upstream master as of 2026-12-06 (post-v2.2.0 posting-guard, rank, upskill and template fixes).
+  elsewhere: { url: 'https://github.com/ai-job-search-dev/ai-job-search.git', commit: '3de60409b24e11a2153086a5a626030ca96ceb2e' }
 }
 
 export function isRegion(value: unknown): value is Region {
